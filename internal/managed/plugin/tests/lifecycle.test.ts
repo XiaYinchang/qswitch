@@ -73,6 +73,18 @@ test('rate limit is pending continuation; successful answer and user interruptio
   expect(await status($)).toMatchObject({ ready: true, needs_continue: false });
 });
 
+test('a login that ended is pending continuation like a rate limit, but is no limit hit', async ($, on) => {
+  setup(on);
+  await start($);
+  await $.turn.start({ turnId: 'signed-out', text: 'work' });
+  await $.classic.StopFailure({ error: 'authentication_failed' });
+  await complete($, 'signed-out', 'error');
+  expect(await status($)).toMatchObject({ ready: true, needs_continue: true, limit_hits: 0 });
+  await $.turn.start({ turnId: 'done', text: 'continue' });
+  await complete($, 'done', 'answer');
+  expect(await status($)).toMatchObject({ ready: true, needs_continue: false });
+});
+
 test('adopted continuation is pending only and subagent failure does not replace it', async ($, on) => {
   setup(on, 'continue');
   await start($);

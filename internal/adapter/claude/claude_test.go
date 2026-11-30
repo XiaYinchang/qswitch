@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -66,9 +67,37 @@ func TestParseCreds(t *testing.T) {
 		[]byte(`{"claudeAiOauth":{"accessToken":"a"}}`),
 		[]byte(`not json`),
 	} {
-		if _, err := ParseCreds(bad); err == nil {
-			t.Fatalf("expected error for %s", bad)
+		if _, err := ParseCreds(bad); err == nil || errors.Is(err, ErrLoginEnded) {
+			t.Fatalf("expected an invalid-credentials error for %s, got %v", bad, err)
 		}
+	}
+}
+
+// Claude Code empties both tokens when a login can no longer be renewed, and
+// adds loginEnded when the login reached its time limit.
+func TestParseCredsTellsAnEndedLoginFromInvalidCredentials(t *testing.T) {
+	for _, ended := range []string{
+		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1795994643705,"scopes":["user:inference"],"loginEnded":"time_limit"}}`,
+		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:inference"]}}`,
+	} {
+		if _, err := ParseCreds([]byte(ended)); !errors.Is(err, ErrLoginEnded) {
+			t.Fatalf("ended login %s parsed as %v", ended, err)
+		}
+	}
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if LiveLoginEnded(home) {
+		t.Fatal("a missing credentials file is not an ended login")
+	}
+	path := credentialsPath(home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !LiveLoginEnded(home) {
+		t.Fatal("emptied live credentials not reported as an ended login")
 	}
 }
 

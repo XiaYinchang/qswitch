@@ -67,16 +67,47 @@ type Creds struct {
 	SubscriptionType string   `json:"subscriptionType,omitempty"`
 }
 
+// ErrLoginEnded reports live credentials that Claude Code emptied because the
+// login can no longer be renewed. A sign-in has a time limit (one made on
+// 11-29 was given until 12-29): when the live account reached its limit on
+// novix, Claude Code cleared both tokens and every session stopped at "Please
+// run /login". Such a file holds nothing to save, and no process can renew
+// anything with it. The page shows this text after "收录失败：".
+var ErrLoginEnded = errors.New("claude: 当前登录已失效，请重新登录这个账号（qswitch login claude）")
+
 func ParseCreds(raw []byte) (Creds, error) {
 	var env struct {
 		OAuth *Creds `json:"claudeAiOauth"`
 	}
-	if json.Unmarshal(raw, &env) != nil || env.OAuth == nil ||
-		strings.TrimSpace(env.OAuth.AccessToken) == "" ||
-		strings.TrimSpace(env.OAuth.RefreshToken) == "" || env.OAuth.ExpiresAt <= 0 {
+	if json.Unmarshal(raw, &env) != nil || env.OAuth == nil {
+		return Creds{}, errors.New("claude: invalid OAuth credentials")
+	}
+	access, refresh := strings.TrimSpace(env.OAuth.AccessToken), strings.TrimSpace(env.OAuth.RefreshToken)
+	if access == "" && refresh == "" && emptiedRefreshToken(raw) {
+		return Creds{}, ErrLoginEnded
+	}
+	if access == "" || refresh == "" || env.OAuth.ExpiresAt <= 0 {
 		return Creds{}, errors.New("claude: invalid OAuth credentials")
 	}
 	return *env.OAuth, nil
+}
+
+// emptiedRefreshToken reports a refresh token written as "", which is how
+// Claude Code marks a login that ended. A missing one is just incomplete.
+func emptiedRefreshToken(raw []byte) bool {
+	var env struct {
+		OAuth struct {
+			RefreshToken *string `json:"refreshToken"`
+		} `json:"claudeAiOauth"`
+	}
+	return json.Unmarshal(raw, &env) == nil && env.OAuth.RefreshToken != nil && *env.OAuth.RefreshToken == ""
+}
+
+// LiveLoginEnded reports whether the live credentials are the emptied ones
+// described at ErrLoginEnded.
+func LiveLoginEnded(home string) bool {
+	_, err := ReadLiveCreds(home)
+	return errors.Is(err, ErrLoginEnded)
 }
 
 const refreshSkewSeconds = 300 // at least the daemon keepalive tick

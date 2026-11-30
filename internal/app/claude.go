@@ -99,6 +99,16 @@ func (a *App) keepAliveClaudeAccounts(ctx context.Context) {
 	}
 }
 
+// claudeLiveAbsent reports a live slot that holds no account's tokens: the
+// file is missing, or Claude Code emptied it when the login ended. Neither
+// leaves a native process able to spend a stored refresh token, so stored
+// accounts renew as usual. Until 11-29 an emptied file counted as unreadable:
+// every renewal was refused, and an account signed in again to get out of
+// that state stayed marked expired.
+func claudeLiveAbsent(err error) bool {
+	return os.IsNotExist(err) || errors.Is(err, claude.ErrLoginEnded)
+}
+
 // Caller holds the Claude tool lock. A running CLI owns live renewal; with no
 // CLI running, qswitch renews a verified live account itself. Claude Code has
 // no official refresh lockfile, so every write is gated on a manual-blocker
@@ -161,7 +171,7 @@ func (a *App) keepAliveClaudeLocked(ctx context.Context, b adapter.Blob, force, 
 			force = false // The rejected stored token has already been replaced.
 			return a.keepAliveLiveClaudeLocked(ctx, b, live, force, bypassBackoff)
 		}
-	} else if !os.IsNotExist(liveErr) {
+	} else if !claudeLiveAbsent(liveErr) {
 		return b, "", a.recordRefreshResult(adapter.Claude, b.Identity.StableID, false, errors.New("claude: cannot read live credentials"))
 	}
 	if c.RefreshToken == "" {
@@ -183,7 +193,7 @@ func (a *App) keepAliveClaudeLocked(ctx context.Context, b adapter.Blob, force, 
 	// into the live slot. Re-read immediately before spending its refresh token.
 	currentLive, currentErr := claude.ReadLiveCreds(a.UserHome)
 	if (liveErr == nil && (currentErr != nil || !sameClaudeTokens(live, currentLive))) ||
-		(os.IsNotExist(liveErr) && !os.IsNotExist(currentErr)) {
+		(claudeLiveAbsent(liveErr) && !claudeLiveAbsent(currentErr)) {
 		return b, "", a.recordRefreshResult(adapter.Claude, b.Identity.StableID, false, errors.New("claude: live credentials changed before refresh"))
 	}
 	recovery, err := a.beginClaudeRecovery(b, "")

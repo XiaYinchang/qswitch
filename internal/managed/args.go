@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const continuation = "Continue the work interrupted by the account usage limit from the last unfinished step. Do not repeat work already completed."
+const continuation = "Continue the work interrupted by the account usage limit or ended login from the last unfinished step. Do not repeat work already completed."
 
 // Only documented interactive options are accepted. In particular, settings,
 // plugin injection and credential overrides could disable the safety protocol.
