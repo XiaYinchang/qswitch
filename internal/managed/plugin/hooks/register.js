@@ -9,7 +9,7 @@ const QUEUE_SETTLE_MS = 5000;
 // it: a hung ssh, and a command sleeping until a fixed time.
 const ASYNC_WAIT_MS = 3 * 60 * 1000;
 // Same text the runner passes on restart after an account switch.
-const CONTINUATION = 'Continue the work interrupted by the account usage limit from the last unfinished step. Do not repeat work already completed.';
+const CONTINUATION = 'Continue the work interrupted by the account usage limit or ended login from the last unfinished step. Do not repeat work already completed.';
 // Input typed while a switch drains the sessions is held up to this many
 // characters, which keeps the exit acknowledgement within the runner's limit.
 const HELD_LIMIT = 6000;
@@ -463,7 +463,12 @@ export function register(on) {
   on('classic.StopFailure', ($, e, next) => {
     if (e.agent_id === undefined) {
       mainFailure = e.error;
-      needsContinue = e.error === 'rate_limit';
+      // A turn stopped by a login that ended is continued after the switch
+      // like one stopped by the usage limit. Claude Code reports both an
+      // expired login and one past its time limit as authentication_failed.
+      // On 11-29 the sessions came back from that switch idle, and the turns
+      // the ended login had stopped waited for someone to send them again.
+      needsContinue = e.error === 'rate_limit' || e.error === 'authentication_failed';
       if (e.error === 'rate_limit') limitHits += 1;
       restartedInterrupted = false;
       if (unknown === 'model error ended without a known StopFailure outcome') unknown = '';

@@ -202,6 +202,9 @@ func (a *App) enrollClaudeBlob(ctx context.Context, blob adapter.Blob) (adapter.
 		return adapter.Identity{}, err
 	}
 	a.switchToEnrolled(adapter.Claude, a.probeAccount(ctx, adapter.Claude, nb.Identity.StableID, false))
+	// Signing in is how sessions get off a live login that ended; do not make
+	// them wait for the daemon's next check.
+	a.considerLoginEnded(ctx, adapter.Claude)
 	a.Notify.Send("qswitch", fmt.Sprintf("收录新账号 claude %s", ident.Email))
 	return nb.Identity, nil
 }

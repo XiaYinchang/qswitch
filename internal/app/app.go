@@ -689,8 +689,9 @@ func (a *App) switchLocked(tool adapter.Tool, ref string, opts adapter.RestoreOp
 	}
 	blobs, _, captureErr := a.captureBlobs(tool)
 	// Claude Code and Kimi rotate refresh tokens; losing the current account's
-	// latest credentials would strand it.
-	if (tool == adapter.Kimi || tool == adapter.Claude || tool == adapter.Antigravity) && captureErr != nil && !errors.Is(captureErr, os.ErrNotExist) {
+	// latest credentials would strand it. A Claude login that ended left none
+	// to lose, and refusing the switch kept every session on the dead login.
+	if (tool == adapter.Kimi || tool == adapter.Claude || tool == adapter.Antigravity) && captureErr != nil && !errors.Is(captureErr, os.ErrNotExist) && !errors.Is(captureErr, claude.ErrLoginEnded) {
 		return fmt.Errorf("save current %s account before switch: %w", tool, captureErr)
 	}
 	if captureErr == nil {
@@ -2364,6 +2365,24 @@ func (a *App) TryApply(tool adapter.Tool, killCLI bool) (retErr error) {
 			return a.cancelSwitch(tool, pend, why)
 		}
 	}
+	if pend.Reason == reasonLoginEnded {
+		why, err := a.loginEndedStillDue(tool, pend)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return a.cancelSwitch(tool, pend, why)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		to, err := a.automaticQuotaLocked(ctx, tool, pend.ToID)
+		if err != nil {
+			return err
+		}
+		if to.Class != quota.OK && to.Class != quota.Soft {
+			return a.cancelSwitch(tool, pend, "the next account cannot be used now")
+		}
+	}
 	if tool == adapter.Claude {
 		managedGeneration = fmt.Sprintf("%s:%s:%d", pend.FromID, pend.ToID, pend.QueuedAt)
 		ready, waiting, err := managed.Prepare(a.DataDir, managedGeneration, auto.ManualPIDs())
@@ -2669,6 +2688,7 @@ func (a *App) runToolWorker(ctx context.Context, tool adapter.Tool) {
 			a.KeepAlive(ctx, tool)
 			a.ProbeHTTP(ctx, tool, false)
 			a.ProbeRecovered(ctx, tool, false)
+			a.considerLoginEnded(ctx, tool)
 			a.considerExpiring(tool)
 		case <-tApply.C:
 			if tool == adapter.Claude && managed.TakeLimitHit(a.DataDir) {
