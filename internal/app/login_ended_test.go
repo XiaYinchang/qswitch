@@ -18,7 +18,7 @@ import (
 
 // emptiedClaudeLive is what Claude Code leaves in the credentials file once
 // the login can no longer be renewed.
-const emptiedClaudeLive = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1795994643705,"scopes":["user:inference","user:profile"],"subscriptionType":"pro","loginEnded":"time_limit"}}`
+const emptiedClaudeLive = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1790000000000,"scopes":["user:inference","user:profile"],"subscriptionType":"pro","loginEnded":"time_limit"}}`
 
 // loginEndedSetup has the live account "source" with quota left and its
 // login ended, and "target" stored with quota. Renewing source's stored login

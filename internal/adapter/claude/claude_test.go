@@ -77,7 +77,7 @@ func TestParseCreds(t *testing.T) {
 // adds loginEnded when the login reached its time limit.
 func TestParseCredsTellsAnEndedLoginFromInvalidCredentials(t *testing.T) {
 	for _, ended := range []string{
-		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1795994643705,"scopes":["user:inference"],"loginEnded":"time_limit"}}`,
+		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"refreshTokenExpiresAt":1790000000000,"scopes":["user:inference"],"loginEnded":"time_limit"}}`,
 		`{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"scopes":["user:inference"]}}`,
 	} {
 		if _, err := ParseCreds([]byte(ended)); !errors.Is(err, ErrLoginEnded) {
