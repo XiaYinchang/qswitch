@@ -1322,11 +1322,18 @@
             )
           : rows;
       }
+      function missingWindow(bucket) {
+        return bucket.class !== "disabled" && clampPct(bucket.used_pct) == null;
+      }
+      function partialAntigravity(ac) {
+        return ac.tool === "antigravity" && ac.class === "unknown" &&
+          quotaBuckets(ac).some((b) => b.observed_at && b.observed_at <= ac.last_probe_at && !missingWindow(b));
+      }
       function quotaClass(ac) {
         if (
           ac.tool === "antigravity" &&
           ac.class !== "expired" &&
-          quotaBuckets(ac).some((b) => clampPct(b.used_pct) == null)
+          quotaBuckets(ac).some(missingWindow)
         )
           return "unknown";
         return ac.class || "unknown";
@@ -1345,9 +1352,14 @@
         const sourceNote = quotaSourceNote(ac.tool, ac.last_probe_source);
         if (sourceNote) parts.push(sourceNote);
         if (ac.class === "expired") parts.push("认证已失效，请重新登录。");
+        if (partialAntigravity(ac)) {
+          parts.push("仅显示本次可核实的窗口，暂不自动切换。");
+          parts.push("查询时间 " + fmtTime(ac.last_probe_at));
+          return parts.join(" · ");
+        }
         if (
           ac.tool === "antigravity" &&
-          quotaBuckets(ac).some((b) => clampPct(b.used_pct) == null)
+          quotaBuckets(ac).some(missingWindow)
         )
           parts.push("两组额度信息不完整，暂不自动切换。", "可在「设置与诊断 → 查看诊断」查看桌面 App 记录和 CLI 当前额度。");
         if (
@@ -1360,7 +1372,7 @@
           );
         }
         if (ac.last_quota_at)
-          parts.push("用量记录 " + fmtTime(ac.last_quota_at));
+          parts.push((ac.tool === "antigravity" && ac.class === "unknown" ? "上次完整记录 " : "用量记录 ") + fmtTime(ac.last_quota_at));
         if (ac.last_probe_at && ac.last_probe_at !== ac.last_quota_at)
           parts.push("最近查询 " + fmtTime(ac.last_probe_at));
         return parts.join(" · ");
@@ -1389,12 +1401,15 @@
         );
       }
       function quotaRow(b) {
+        if (b.class === "disabled")
+          return `<div class="quota-row"><div class="quota-label"><span>${attr(bucketLabel(b.id))}</span><span class="quota-value">当前不适用</span></div></div>`;
         const p = clampPct(b.used_pct),
           label = bucketLabel(b.id);
         return `<div class="quota-row"><div class="quota-label"><span>${attr(label)}</span><span class="quota-value">${usedText(p)}</span></div><div class="bar${p == null ? " empty" : ""}" role="meter" aria-label="${attr(label)}" ${p == null ? 'aria-valuetext="用量未知"' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${usedText(p)}"`}><i style="width:${p ?? 0}%;background:${usedColor(p)}"></i></div><div class="reset-time">${b.resets_at ? "重置 " + attr(fmtTime(b.resets_at)) : "重置时间未知"}</div></div>`;
       }
       function groupStatus(rows, ac) {
-        if (rows.some((b) => clampPct(b.used_pct) == null)) return "未知";
+        if (rows.some(missingWindow)) return "信息不完整";
+        if (partialAntigravity(ac)) return "本次记录";
         if (ac.quota_stale || ac.class === "unknown" || ac.class === "expired")
           return "历史记录";
         return rows.some((b) => clampPct(b.used_pct) >= 100) ? "受限" : "可用";
@@ -1434,6 +1449,8 @@
       function accountStatus(ac) {
         const cls = quotaClass(ac);
         if (ac.class === "expired") return pill("需要重新登录", "error");
+        if (partialAntigravity(ac)) return pill("部分用量");
+        if (ac.tool === "antigravity" && !ac.buckets?.length) return pill("额度未知");
         if (ac.quota_stale) return pill("历史额度");
         return pill(
           classNames[cls] || cls,
@@ -1855,6 +1872,8 @@
             : result?.class;
         if (cls === "expired")
           return `${label}未确认，认证已失效，请重新登录。`;
+        if (tool === "antigravity" && cls === "unknown" && result?.buckets?.length)
+          return "已更新可核实的窗口，完整额度暂未确认。";
         if (!known(cls) || (tool !== "grokbot" && result?.updated === false))
           return `本次未能确认${label}，请查看账号的查询详情与历史记录。`;
         return `${label}查询完成。`;
@@ -2720,7 +2739,7 @@
               "api/probe",
               { tool: actionTool(tool), id: act === "probe" ? id : "" },
               (result) =>
-                [probeFeedback(result, tool, act === "probe" ? id : ""), result?.native_usage].filter(Boolean).join("\n"),
+                probeFeedback(result, tool, act === "probe" ? id : ""),
             );
           } else if (act === "auto") {
             await mutate(

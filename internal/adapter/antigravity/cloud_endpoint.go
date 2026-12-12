@@ -60,6 +60,14 @@ func CloudCodeEndpoint(home, dataDir string, list func() ([]adapter.Proc, error)
 	var endpoint string
 	for _, process := range native {
 		if !verified[process.PID] {
+			// A standalone CLI has no control record. It can neither choose
+			// the quota origin nor veto a verified desktop's read-only query.
+			// DiscoverManaged rejects a runtime with no verified client.
+			// Keep explicit endpoint overrides and all switch guards strict.
+			if strings.TrimSuffix(processName(process.Command), ".exe") == "agy" &&
+				!strings.Contains(process.Command, "cloud_code_endpoint") && !strings.Contains(process.Command, "cloud-code-endpoint") {
+				continue
+			}
 			return "", errors.New("antigravity: 原生服务缺少可验证的本机记录")
 		}
 		current := managed[process.PID]

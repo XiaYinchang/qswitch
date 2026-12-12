@@ -114,11 +114,14 @@ func TestAntigravityQuotaMissingOrChangedContractIsUnknown(t *testing.T) {
 		"negative_fraction": func(s map[string]any) { antigravityTestBucket(s, 2)["remainingFraction"] = -0.1 },
 		"large_fraction":    func(s map[string]any) { antigravityTestBucket(s, 2)["remainingFraction"] = 1.1 },
 		"string_fraction":   func(s map[string]any) { antigravityTestBucket(s, 2)["remainingFraction"] = "0" },
-		"disabled":          func(s map[string]any) { antigravityTestBucket(s, 2)["disabled"] = true },
-		"changed_id":        func(s map[string]any) { antigravityTestBucket(s, 2)["bucketId"] = "other-5h" },
-		"changed_window":    func(s map[string]any) { antigravityTestBucket(s, 2)["window"] = "daily" },
-		"duplicate":         func(s map[string]any) { antigravityTestBucket(s, 2)["bucketId"] = "gemini-5h" },
-		"invalid_reset":     func(s map[string]any) { antigravityTestBucket(s, 2)["resetTime"] = "invalid" },
+		"disabled_without_block": func(s map[string]any) {
+			antigravityTestBucket(s, 2)["disabled"] = true
+			antigravityTestBucket(s, 3)["remainingFraction"] = 0.8
+		},
+		"changed_id":     func(s map[string]any) { antigravityTestBucket(s, 2)["bucketId"] = "other-5h" },
+		"changed_window": func(s map[string]any) { antigravityTestBucket(s, 2)["window"] = "daily" },
+		"duplicate":      func(s map[string]any) { antigravityTestBucket(s, 2)["bucketId"] = "gemini-5h" },
+		"invalid_reset":  func(s map[string]any) { antigravityTestBucket(s, 2)["resetTime"] = "invalid" },
 		"past_reset": func(s map[string]any) {
 			antigravityTestBucket(s, 2)["resetTime"] = antigravityTestNow.Add(-time.Second).Format(time.RFC3339)
 		},
@@ -192,7 +195,7 @@ func TestAntigravityHTTPContract(t *testing.T) {
 		calls := 0
 		h := HTTP{Client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			calls++
-			if req.Method != http.MethodPost || req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary" || req.Header.Get("Authorization") != "Bearer synthetic-token" || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("User-Agent") != "antigravity/2.32.1" {
+			if req.Method != http.MethodPost || req.URL.String() != "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary" || req.Header.Get("Authorization") != "Bearer synthetic-token" || req.Header.Get("Content-Type") != "application/json" || !strings.HasPrefix(req.Header.Get("User-Agent"), "antigravity/hub/2.39.0 qswitch/") {
 				t.Fatal("quota request contract mismatch")
 			}
 			var body map[string]string
@@ -235,5 +238,65 @@ func TestAntigravityHTTPRejectsMissingTokenAndOversize(t *testing.T) {
 	}
 	if r, err := h.Antigravity(context.Background(), "synthetic-token", ""); err == nil || r.Class != Unknown || calls != 1 {
 		t.Fatalf("oversized response accepted: %+v, %v", r, err)
+	}
+}
+
+func TestAntigravityDisabledShortWindowWithWeeklyLimit(t *testing.T) {
+	for _, placeholder := range []float64{0, 1} {
+		s := antigravityTestSummary([4]float64{0.65, 0.2, placeholder, 0})
+		short := antigravityTestBucket(s, 2)
+		short["disabled"] = true
+		short["resetTime"] = "1970-01-01T00:00:00Z"
+		got := antigravityTestParse(t, s)
+		if got.Class != OK || got.UsedPct != 80 || len(got.Buckets) != 4 || got.Buckets[2].Class != WindowDisabled {
+			t.Fatalf("suspended short timer invalidated the other windows: %+v", got)
+		}
+		raw := EncodeBuckets(got.Buckets)
+		var rows []map[string]any
+		if err := json.Unmarshal([]byte(raw), &rows); err != nil || rows[2]["used_pct"] != nil || DecodeBuckets(raw)[2].Class != WindowDisabled {
+			t.Fatalf("inactive timer must round trip without a numeric usage: %s", raw)
+		}
+		antigravityTestBucket(s, 0)["remainingFraction"] = 0
+		got = antigravityTestParse(t, s)
+		if got.Class != Exhausted || got.ResetsAt != antigravityTestNow.Add(time.Hour).Unix() {
+			t.Fatalf("only the binding windows establish recovery: %+v", got)
+		}
+		delete(antigravityTestBucket(s, 3), "resetTime")
+		if got := antigravityTestParse(t, s); got.Class != Unknown {
+			t.Fatalf("missing weekly recovery authorized a switch: %+v", got)
+		}
+	}
+}
+
+func TestAntigravityKeepsIndependentMeasurements(t *testing.T) {
+	for _, invalid := range []string{"fraction", "type", "duplicate", "reset"} {
+		t.Run(invalid, func(t *testing.T) {
+			s := antigravityTestSummary([4]float64{0.8, 0.7, 0.9, 0.4})
+			bad := antigravityTestBucket(s, 2)
+			switch invalid {
+			case "fraction":
+				delete(bad, "remainingFraction")
+			case "type":
+				bad["remainingFraction"] = "broken"
+			case "duplicate":
+				group := s["groups"].([]any)[1].(map[string]any)
+				group["buckets"] = append(group["buckets"].([]any), bad)
+			case "reset":
+				bad["resetTime"] = antigravityTestNow.Format(time.RFC3339)
+			}
+			got := antigravityTestParse(t, s)
+			if got.Class != Unknown || len(got.Buckets) != 3 || got.Buckets[2].ID != "third_party_weekly" || got.Buckets[2].UsedPct != 60 {
+				t.Fatalf("invalid window leaked into other measurements: %+v", got)
+			}
+		})
+	}
+}
+
+func TestAntigravityUnusedWindowHasNoResetYet(t *testing.T) {
+	s := antigravityTestSummary([4]float64{1, 0.6, 0.9, 0.9})
+	antigravityTestBucket(s, 0)["resetTime"] = "1970-01-01T00:00:00Z"
+	r := antigravityTestParse(t, s)
+	if r.Class != OK || r.Buckets[0].ResetsAt != 0 || r.Buckets[0].UsedPct != 0 {
+		t.Fatal(r)
 	}
 }

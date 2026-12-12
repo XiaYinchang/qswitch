@@ -10,18 +10,20 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"qswitch/internal/buildinfo"
 )
 
-// AntigravityQuotaURL is the consumer quota-summary endpoint verified with
-// Antigravity 2.32.1/2.32.2 desktop defaults. It is an internal, versioned API, not the Gemini API-key
-// quota service. The endpoint requires the native product user agent.
+// AntigravityQuotaURL is the consumer subscription endpoint on the daily channel.
 const AntigravityQuotaURL = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
 
-const antigravityQuotaUserAgent = "antigravity/2.32.1"
+// The service negotiates the Gemini group by product family. The generic
+// antigravity/<version> form can yield only the third-party group with HTTP 200.
+const antigravityQuotaUserAgent = "antigravity/hub/2.39.0 qswitch/"
 
 type antigravityQuotaSummary struct {
 	Groups []struct {
-		Buckets []antigravityQuotaBucket `json:"buckets"`
+		Buckets []json.RawMessage `json:"buckets"`
 	} `json:"groups"`
 }
 
@@ -82,63 +84,50 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 	}
 	r.Authenticated = true
 
-	// IDs, not translated display names or array order, identify the two
-	// groups. Require the complete four-window contract before authorizing
-	// a switch; absent, disabled, duplicate or unrecognized values are not zero.
-	windows := map[string]string{
-		"gemini-5h": "5h", "gemini-weekly": "weekly",
-		"3p-5h": "5h", "3p-weekly": "weekly",
-	}
-	buckets := make(map[string]Bucket, len(windows))
+	// Keep valid windows from this response even if another value is
+	// malformed. A partial response can never authorize a switch.
+	buckets := make(map[string]Bucket, 4)
+	seen := make(map[string]bool, 4)
+	invalid := false
 	for _, group := range summary.Groups {
-		bindingGroup := false
-		for _, raw := range group.Buckets {
-			if _, known := windows[raw.ID]; known {
-				bindingGroup = true
-				break
+		binding, extra := false, false
+		for _, item := range group.Buckets {
+			var raw antigravityQuotaBucket
+			err := json.Unmarshal(item, &raw)
+			id := antigravityBucketID(raw.ID)
+			if id == "" {
+				extra = true
+				continue
+			}
+			binding = true
+			if seen[id] {
+				delete(buckets, id)
+				continue
+			}
+			seen[id] = true
+			if err != nil {
+				continue
+			}
+			if b, ok := raw.bucket(id, now); ok {
+				buckets[id] = b
 			}
 		}
-		if !bindingGroup {
-			continue // Credits and unrelated quota groups have another policy.
-		}
-		for _, raw := range group.Buckets {
-			window, known := windows[raw.ID]
-			if !known {
-				return r // A changed binding-window contract needs inspection.
-			}
-			if _, duplicate := buckets[raw.ID]; duplicate || raw.Disabled || raw.Window != window || raw.RemainingFraction == nil || len(raw.RemainingAmount) != 0 {
-				return r
-			}
-			remaining := *raw.RemainingFraction
-			if math.IsNaN(remaining) || math.IsInf(remaining, 0) || remaining < 0 || remaining > 1 {
-				return r
-			}
-			var reset int64
-			if raw.ResetTime != "" {
-				t, err := time.Parse(time.RFC3339Nano, raw.ResetTime)
-				if err != nil || t.Unix() <= now.Unix() {
-					return r // A stale window cannot prove current exhaustion.
-				}
-				reset = t.Unix()
-			}
-			used := (1 - remaining) * 100
-			if remaining > 0 && used >= 100 {
-				used = math.Nextafter(100, 0) // Float rounding is not exhaustion.
-			}
-			buckets[raw.ID] = Bucket{ID: antigravityBucketID(raw.ID), UsedPct: used, ResetsAt: reset}
-		}
+		// Independent credit/model groups do not change subscription limits.
+		invalid = invalid || (binding && extra)
 	}
-	for _, id := range []string{"gemini-5h", "gemini-weekly", "3p-5h", "3p-weekly"} {
+	for _, id := range []string{"gemini_5h", "gemini_weekly", "third_party_5h", "third_party_weekly"} {
 		if bucket, ok := buckets[id]; ok {
 			r.Buckets = append(r.Buckets, bucket)
 		}
 	}
-	if len(buckets) != len(windows) {
+	if invalid || len(r.Buckets) != 4 {
 		return r
 	}
-
-	gemini := antigravityGroup(buckets["gemini-5h"], buckets["gemini-weekly"])
-	thirdParty := antigravityGroup(buckets["3p-5h"], buckets["3p-weekly"])
+	gemini := antigravityGroup(buckets["gemini_5h"], buckets["gemini_weekly"])
+	thirdParty := antigravityGroup(buckets["third_party_5h"], buckets["third_party_weekly"])
+	if gemini.unknown || thirdParty.unknown {
+		return r
+	}
 	// The less-used available group determines the account's remaining room.
 	// Taking the maximum here would turn one exhausted group into a switch.
 	r.UsedPct = math.Min(gemini.used, thirdParty.used)
@@ -167,6 +156,44 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 	return r
 }
 
+func (raw antigravityQuotaBucket) bucket(id string, now time.Time) (Bucket, bool) {
+	if !strings.HasSuffix(id, "_"+raw.Window) || (raw.Window != "5h" && raw.Window != "weekly") {
+		return Bucket{}, false
+	}
+	b := Bucket{ID: id, ObservedAt: now.Unix()}
+	if raw.Disabled {
+		// Disabled windows carry placeholder fractions (both zero and one).
+		// Their reset is not a limit boundary for this account.
+		b.Class = WindowDisabled
+		return b, true
+	}
+	if raw.RemainingFraction == nil || len(raw.RemainingAmount) != 0 {
+		return Bucket{}, false
+	}
+	remaining := *raw.RemainingFraction
+	if math.IsNaN(remaining) || math.IsInf(remaining, 0) || remaining < 0 || remaining > 1 {
+		return Bucket{}, false
+	}
+	if raw.ResetTime != "" {
+		t, err := time.Parse(time.RFC3339Nano, raw.ResetTime)
+		if err != nil {
+			return Bucket{}, false
+		}
+		// An unused limit can have no running reset timer.
+		if !t.Equal(time.Unix(0, 0)) || remaining != 1 {
+			if t.Unix() <= now.Unix() {
+				return Bucket{}, false
+			}
+			b.ResetsAt = t.Unix()
+		}
+	}
+	b.UsedPct = (1 - remaining) * 100
+	if remaining > 0 && b.UsedPct >= 100 {
+		b.UsedPct = math.Nextafter(100, 0)
+	}
+	return b, true
+}
+
 func antigravityBucketID(id string) string {
 	switch id {
 	case "gemini-5h":
@@ -182,15 +209,21 @@ func antigravityBucketID(id string) string {
 }
 
 type antigravityGroupState struct {
+	unknown   bool
 	used      float64
 	exhausted bool
 	recovery  int64
 }
 
-func antigravityGroup(buckets ...Bucket) antigravityGroupState {
+func antigravityGroup(short, weekly Bucket) antigravityGroupState {
+	// A blocked week suspends the five-hour timer. Only the explicit weekly
+	// zero with a future reset proves exhaustion, never the disabled flag.
+	if weekly.Class == WindowDisabled || (short.Class == WindowDisabled && (weekly.UsedPct < 100 || weekly.ResetsAt == 0)) {
+		return antigravityGroupState{unknown: true}
+	}
 	var group antigravityGroupState
 	unknownReset := false
-	for _, bucket := range buckets {
+	for _, bucket := range []Bucket{short, weekly} {
 		group.used = math.Max(group.used, bucket.UsedPct)
 		if bucket.UsedPct < 100 {
 			continue
@@ -248,7 +281,7 @@ func (h HTTP) AntigravityAt(ctx context.Context, accessToken, project, endpoint 
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", antigravityQuotaUserAgent)
+	req.Header.Set("User-Agent", antigravityQuotaUserAgent+buildinfo.Version)
 	client := *h.client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return errors.New("antigravity: quota endpoint redirected")

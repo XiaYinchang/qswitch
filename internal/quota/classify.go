@@ -26,6 +26,9 @@ const (
 	KindDevin  Kind = "devin"
 )
 
+// WindowDisabled is a provider-reported window state, never an account verdict.
+const WindowDisabled Class = "disabled"
+
 type Bucket struct {
 	Class      Class   `json:"class,omitempty"`
 	ObservedAt int64   `json:"observed_at,omitempty"`
@@ -33,6 +36,19 @@ type Bucket struct {
 	UsedPct    float64 `json:"used_pct"`
 	ResetsAt   int64   `json:"resets_at,omitempty"`
 	Plan       string  `json:"plan,omitempty"`
+}
+
+// Disabled limits have no usage measurement. Omit the numeric placeholder
+// from both stored snapshots and API responses, including reports in transit.
+func (b Bucket) MarshalJSON() ([]byte, error) {
+	type plain Bucket
+	if b.Class != WindowDisabled {
+		return json.Marshal(plain(b))
+	}
+	return json.Marshal(struct {
+		plain
+		UsedPct *float64 `json:"used_pct,omitempty"`
+	}{plain: plain(b)})
 }
 
 type Result struct {

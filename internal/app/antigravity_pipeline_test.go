@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,7 +133,7 @@ func antigravityPipelineHTTP(t *testing.T, a *App, response func() []byte) *int 
 		if req.Header.Get("Authorization") != "Bearer "+antigravityPipelineAccess {
 			t.Fatal("quota request did not use the access token decrypted from the vault")
 		}
-		if req.Header.Get("User-Agent") != "antigravity/2.32.1" || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "application/json" {
+		if !strings.HasPrefix(req.Header.Get("User-Agent"), "antigravity/hub/2.39.0 qswitch/") || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "application/json" {
 			t.Fatal("quota request omitted native user agent or JSON headers")
 		}
 		body, err := io.ReadAll(req.Body)

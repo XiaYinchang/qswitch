@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"qswitch/internal/quota"
 	"qswitch/internal/state"
 )
 
@@ -15,9 +16,10 @@ import (
 // directly into quota.Bucket would turn that missing field into zero usage.
 func AntigravityQuotaSummary(ac state.Account) string {
 	var rows []struct {
-		ID       string   `json:"id"`
-		UsedPct  *float64 `json:"used_pct"`
-		ResetsAt int64    `json:"resets_at"`
+		Class    quota.Class `json:"class"`
+		ID       string      `json:"id"`
+		UsedPct  *float64    `json:"used_pct"`
+		ResetsAt int64       `json:"resets_at"`
 	}
 	_ = json.Unmarshal([]byte(ac.QuotaDetail), &rows)
 	var parts []string
@@ -29,11 +31,17 @@ func AntigravityQuotaSummary(ac state.Account) string {
 	} {
 		var used *float64
 		var reset int64
+		disabled := false
 		count := 0
 		for _, row := range rows {
 			if row.ID == window.id {
+				disabled = row.Class == quota.WindowDisabled
 				used, reset, count = row.UsedPct, row.ResetsAt, count+1
 			}
+		}
+		if count == 1 && disabled {
+			parts = append(parts, window.label+"=当前不适用")
+			continue
 		}
 		if count != 1 || used == nil || math.IsNaN(*used) || math.IsInf(*used, 0) || *used < 0 || *used > 100 {
 			complete = false
