@@ -40,7 +40,7 @@ for p in root.glob('*.tar.gz'):
  if hashlib.sha256(p.read_bytes()).hexdigest()!=sums.get(p.name): raise SystemExit('release checksum mismatch: '+p.name)
 PY
 fi
-# Run as the owner of the instance. The Book SSH administrator does not own it.
+# Run as the instance owner. A dash uses the SSH login directly.
 on() {
  if [ "$remote" = local ]; then (cd "$HOME"; /bin/bash -c "$1")
  elif [ "$account" = - ]; then /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=10 "$remote" "$1"

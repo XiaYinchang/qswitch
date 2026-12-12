@@ -14,8 +14,10 @@ import (
 )
 
 type Overview struct {
-	Instance InstanceInfo `json:"instance"`
-	Tools    []ToolView   `json:"tools"`
+	// NativeUsage is populated only on an explicit Antigravity client query.
+	NativeUsage string       `json:"native_usage,omitempty"`
+	Instance    InstanceInfo `json:"instance"`
+	Tools       []ToolView   `json:"tools"`
 }
 
 type ToolView struct {

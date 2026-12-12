@@ -1349,7 +1349,7 @@
           ac.tool === "antigravity" &&
           quotaBuckets(ac).some((b) => clampPct(b.used_pct) == null)
         )
-          parts.push("两组额度信息不完整，暂不自动切换。");
+          parts.push("两组额度信息不完整，暂不自动切换。", "可在「设置与诊断 → 查看诊断」查看桌面 App 记录和 CLI 当前额度。");
         if (
           ac.quota_stale ||
           ac.last_probe_class === "unknown" ||
@@ -2665,19 +2665,22 @@
           }
           if (act === "diagnostics") {
             b.disabled = true;
-            const r = await api(
-              "api/diagnostics?tool=" + encodeURIComponent(actionTool(tool)), { context },
-            );
-            if (!isCurrent(context) || !state.online) return;
-            const el = $("diagnostics");
-            if (el && ui.tool === tool) {
-              el.hidden = false;
-              el.textContent = "";
-              const pre = document.createElement("pre");
-              pre.textContent = r.diagnostics || "暂无诊断信息";
-              el.appendChild(pre);
+            try {
+              const r = await api(
+                "api/diagnostics?tool=" + encodeURIComponent(actionTool(tool)), { context },
+              );
+              if (!isCurrent(context) || !state.online) return;
+              const el = $("diagnostics");
+              if (el && ui.tool === tool) {
+                el.hidden = false;
+                el.textContent = "";
+                const pre = document.createElement("pre");
+                pre.textContent = r.diagnostics || "暂无诊断信息";
+                el.appendChild(pre);
+              }
+            } finally {
+              b.disabled = false;
             }
-            b.disabled = false;
             return;
           }
           if (busy(tool)) return;
@@ -2717,7 +2720,7 @@
               "api/probe",
               { tool: actionTool(tool), id: act === "probe" ? id : "" },
               (result) =>
-                probeFeedback(result, tool, act === "probe" ? id : ""),
+                [probeFeedback(result, tool, act === "probe" ? id : ""), result?.native_usage].filter(Boolean).join("\n"),
             );
           } else if (act === "auto") {
             await mutate(

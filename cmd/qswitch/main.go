@@ -194,12 +194,12 @@ func run(args []string) int {
 		fmt.Print(a.List(tool))
 		return 0
 	case "status":
-		if has(rest, "--json") {
-			return fail(json.NewEncoder(os.Stdout).Encode(a.Overview()))
-		}
-		fmt.Print(a.Status())
-		return 0
+		return printStatus(a, selected, has(rest, "--json"))
 	case "doctor":
+		if selected != "" {
+			fmt.Print(a.DoctorTool(context.Background(), selected))
+			return 0
+		}
 		fmt.Print(a.Doctor())
 		return 0
 	case "serve":
@@ -244,11 +244,7 @@ func run(args []string) int {
 			a.ProbeHTTP(ctx, t, true)
 			a.ProbeRecovered(ctx, t, true)
 		}
-		if has(rest, "--json") {
-			return fail(json.NewEncoder(os.Stdout).Encode(a.Overview()))
-		}
-		fmt.Print(a.Status())
-		return 0
+		return printStatus(a, selected, has(rest, "--json"))
 	case "switch":
 		if len(rest) < 2 {
 			fmt.Fprintln(os.Stderr, "usage: qswitch switch <tool> <id|account> [--force-align] [--allow-stale-cli] [--kill-cli] [--cli-only]")
@@ -459,6 +455,23 @@ func lookSibling(name string) string {
 		return p
 	}
 	return ""
+}
+
+func printStatus(a *app.App, selected adapter.Tool, asJSON bool) int {
+	var native string
+	if selected == adapter.Antigravity {
+		native = a.AntigravityNativeUsage(context.Background())
+	}
+	if asJSON {
+		view := a.Overview()
+		view.NativeUsage = native
+		return fail(json.NewEncoder(os.Stdout).Encode(view))
+	}
+	fmt.Print(a.Status())
+	if native != "" {
+		fmt.Println(native)
+	}
+	return 0
 }
 
 func usage() {
