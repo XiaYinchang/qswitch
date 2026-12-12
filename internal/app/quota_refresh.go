@@ -14,11 +14,12 @@ import (
 var ErrQuotaRefreshBusy = errors.New("该工具正在刷新额度，请稍后重试")
 
 type QuotaRefreshSummary struct {
-	Tool      adapter.Tool `json:"tool"`
-	Attempted int          `json:"attempted"`
-	Updated   int          `json:"updated"`
-	Failed    int          `json:"failed"`
-	Skipped   int          `json:"skipped"`
+	Tool                 adapter.Tool `json:"tool"`
+	Attempted            int          `json:"attempted"`
+	Updated              int          `json:"updated"`
+	Failed               int          `json:"failed"`
+	SubscriptionRequired int          `json:"subscription_required,omitempty"`
+	Skipped              int          `json:"skipped"`
 }
 
 // QuotaResultUpdated excludes cached quota and authentication-only results.
@@ -84,6 +85,9 @@ func (a *App) RefreshToolQuota(ctx context.Context, tool adapter.Tool) (QuotaRef
 			summary.Updated++
 		} else {
 			summary.Failed++
+			if result.Class == quota.SubscriptionRequired {
+				summary.SubscriptionRequired++
+			}
 		}
 	}
 	return summary, nil

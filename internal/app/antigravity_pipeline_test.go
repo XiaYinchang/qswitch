@@ -287,3 +287,41 @@ func TestAntigravityPipelineRequiresDecryptableVault(t *testing.T) {
 		t.Fatalf("corrupt encrypted credentials must stop before HTTP: class=%s calls=%d", result.Class, *calls)
 	}
 }
+
+func TestAntigravitySubscriptionDenialAndRecovery(t *testing.T) {
+	a, now := antigravityPipelineFixture(t)
+	tool := adapter.Antigravity
+	id := antigravityPipelineID
+	if err := a.State.SetQuotaDetail(string(tool), id, `[{"id":"gemini_5h","used_pct":85}]`); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.State.SetRefreshBackoff(string(tool), id, now.Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	a.HTTP.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.String() != quota.AntigravityQuotaURL {
+			t.Fatal("an entitlement denial triggered token refresh")
+		}
+		return &http.Response{StatusCode: 403, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":{"status":"PERMISSION_DENIED","details":[{"reason":"SUBSCRIPTION_REQUIRED"}]}}`)), Request: r}, nil
+	})}
+	summary, err := a.RefreshToolQuota(context.Background(), tool)
+	if err != nil || calls != 1 || summary.SubscriptionRequired != 1 || summary.Failed != 1 {
+		t.Fatalf("summary=%+v, calls=%d err=%v", summary, calls, err)
+	}
+	ac, err := a.State.GetAccount(string(tool), id)
+	if err != nil || ac.LastQuotaClass != string(quota.SubscriptionRequired) || ac.RefreshBackoffUntil != 0 || ac.HTTPBackoffUntil <= now.Unix() || ac.QuotaDetail != "" {
+		t.Fatalf("wrong entitlement state: %+v %v", ac, err)
+	}
+	if txt := a.List(string(tool)); !strings.Contains(txt, "适用的订阅") || strings.Contains(txt, "用量未知") || strings.Contains(txt, "used=0.0%") {
+		t.Fatal(txt)
+	}
+	if _, fresh, err := a.cachedAutomaticQuota(tool, ac); err != nil || fresh {
+		t.Fatal("denied subscription authorized switching")
+	}
+	antigravityPipelineHTTP(t, a, func() []byte { return antigravityPipelineBody(t, now, [4]float64{0.5, 0.4, 0.8, 0.1}, -1, -1) })
+	if r := a.ProbeAccount(context.Background(), tool, id); r.Class != quota.OK || len(r.Buckets) != 4 {
+		t.Fatalf("manual recheck failed: %+v", r)
+	}
+}

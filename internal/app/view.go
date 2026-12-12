@@ -327,7 +327,7 @@ func accountView(ac state.Account, liveID string, now int64) AccountView {
 		Incomplete:     ac.Incomplete,
 		StaleCLI:       ac.StaleCLI,
 		LastProbedAt:   ac.LastProbedAt,
-		QuotaStale:     class == string(quota.Expired) || class == string(quota.Unknown),
+		QuotaStale:     class == string(quota.Expired) || class == string(quota.Unknown) || class == string(quota.SubscriptionRequired),
 		LastCapturedAt: ac.LastCapturedAt,
 		Buckets:        quota.DecodeBuckets(ac.QuotaDetail),
 	}
