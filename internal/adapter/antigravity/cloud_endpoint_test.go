@@ -261,3 +261,27 @@ func TestCloudEndpointUncertainCLIRecordsCannotBorrowCachedChannel(t *testing.T)
 		})
 	}
 }
+
+func TestVerifiedDesktopCanQueryAlongsideStandaloneCLI(t *testing.T) {
+	home, data := t.TempDir(), t.TempDir()
+	const origin = "https://daily-cloudcode-pa.googleapis.com"
+	writeRPCTestRecord(t, home, "antigravity", "desktop.json", 201, 42001)
+	procs := []adapter.Proc{{PID: 202, Command: "agy"}, {PID: 201, Command: "language_server --cloud_code_endpoint=" + origin}}
+	list := func() ([]adapter.Proc, error) { return procs, nil }
+	if got, err := CloudCodeEndpoint(home, data, list); err != nil || got != origin {
+		t.Fatalf("verified origin unavailable: %q %v", got, err)
+	}
+	ad := Adapter{List: list, DataDir: data}
+	_, uncovered, err := ad.nativeClients(home)
+	if err != nil || len(uncovered) != 1 || uncovered[0].PID != 202 {
+		t.Fatalf("standalone session must still block switching: %+v %v", uncovered, err)
+	}
+	procs[0].Command = "agy --cloud_code_endpoint=https://cloudcode-pa.googleapis.com"
+	if got, err := CloudCodeEndpoint(home, data, list); err == nil || got != "" {
+		t.Fatal("unverified override was accepted")
+	}
+	procs = []adapter.Proc{{PID: 202, Command: "agy"}}
+	if got, err := CloudCodeEndpoint(home, data, list); err == nil || got != "" {
+		t.Fatal("unmanaged CLI alone must not establish a quota origin")
+	}
+}

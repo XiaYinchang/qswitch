@@ -2002,6 +2002,13 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 	if err != nil {
 		return quota.Result{Class: quota.Unknown}
 	}
+	if tool == adapter.Antigravity {
+		// Use the same observation instant for the windows and quota log.
+		// Credential-only events can advance the log without new readings.
+		for i := range res.Buckets {
+			res.Buckets[i].ObservedAt = now.Unix()
+		}
+	}
 	if res.Class == quota.Unknown {
 		backoff := now.Add(quotaRetryDelay(acc, res.RetryAfter)).Unix()
 		class := acc.LastQuotaClass

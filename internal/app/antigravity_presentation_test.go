@@ -36,3 +36,11 @@ func TestAntigravityQuotaSummaryTwoGroupPolicy(t *testing.T) {
 		t.Fatalf("failed probe kept a current exhaustion claim: %s", text)
 	}
 }
+
+func TestAntigravitySummarySuspendedTimer(t *testing.T) {
+	ac := state.Account{LastQuotaClass: "ok", QuotaDetail: `[{"id":"gemini_5h","used_pct":5},{"id":"gemini_weekly","used_pct":40},{"id":"third_party_5h","class":"disabled"},{"id":"third_party_weekly","used_pct":100}]`}
+	text := AntigravityQuotaSummary(ac)
+	if !strings.Contains(text, "第三方 5 小时=当前不适用") || !strings.Contains(text, "单组额度耗尽") || strings.Contains(text, "用量未知") {
+		t.Fatal(text)
+	}
+}

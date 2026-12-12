@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,7 +133,7 @@ func antigravityPipelineHTTP(t *testing.T, a *App, response func() []byte) *int 
 		if req.Header.Get("Authorization") != "Bearer "+antigravityPipelineAccess {
 			t.Fatal("quota request did not use the access token decrypted from the vault")
 		}
-		if req.Header.Get("User-Agent") != "antigravity/2.32.1" || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "application/json" {
+		if !strings.HasPrefix(req.Header.Get("User-Agent"), "antigravity/hub/2.39.0 qswitch/") || req.Header.Get("Content-Type") != "application/json" || req.Header.Get("Accept") != "application/json" {
 			t.Fatal("quota request omitted native user agent or JSON headers")
 		}
 		body, err := io.ReadAll(req.Body)
@@ -210,6 +211,9 @@ func TestAntigravityPipelineUnknownRevokesOldExhaustion(t *testing.T) {
 			}
 			if account.LastQuotaClass != string(quota.Unknown) || account.LastUsedPct != 0 || account.LastResetsAt != 0 || account.HTTPBackoffUntil <= a.now().Unix() {
 				t.Fatal("incomplete response retained old exhaustion or failed to schedule retry")
+			}
+			if len(result.Buckets) != 3 || result.Buckets[0].ObservedAt != account.LastHTTPAt {
+				t.Fatalf("partial snapshot does not match its observation time: %+v", result.Buckets)
 			}
 			if account.QuotaDetail != quota.EncodeBuckets(result.Buckets) {
 				t.Fatal("incomplete snapshot was merged with stale quota windows")
