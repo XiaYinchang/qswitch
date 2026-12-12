@@ -15,6 +15,9 @@ import (
 // Missing values stay unknown, including a missing used_pct field; decoding
 // directly into quota.Bucket would turn that missing field into zero usage.
 func AntigravityQuotaSummary(ac state.Account) string {
+	if ac.LastQuotaClass == string(quota.SubscriptionRequired) {
+		return "Google 要求此账号具备适用的订阅，无法查询额度。订阅生效后可重新查询。"
+	}
 	var rows []struct {
 		Class    quota.Class `json:"class"`
 		ID       string      `json:"id"`

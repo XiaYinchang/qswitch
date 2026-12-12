@@ -1201,6 +1201,8 @@
         expired: "需要重新登录",
         unknown: "额度未知",
       };
+      const subscriptionRequired = "subscription_required";
+      const subscriptionMessage = "Google 要求此账号具备适用的订阅，无法查询额度。订阅生效后可重新查询。";
       const antigravityBucketIDs = [
         "gemini_5h",
         "gemini_weekly",
@@ -1333,6 +1335,7 @@
           (!b.resets_at || b.resets_at > Date.now() / 1000));
       }
       function quotaClass(ac) {
+        if (ac.class === subscriptionRequired) return ac.class;
         if (
           ac.tool === "antigravity" &&
           ac.class !== "expired" &&
@@ -1347,6 +1350,8 @@
           : "";
       }
       function quotaNote(ac) {
+        if (ac.class === subscriptionRequired)
+          return [subscriptionMessage, ac.last_probe_at && "最近查询 " + fmtTime(ac.last_probe_at)].filter(Boolean).join(" · ");
         const known =
             quotaBuckets(ac).some((b) => clampPct(b.used_pct) != null) ||
             (["ok", "soft", "exhausted"].includes(ac.class) &&
@@ -1418,6 +1423,7 @@
         return rows.some((b) => clampPct(b.used_pct) >= 100) ? "受限" : "可用";
       }
       function bucketHTML(ac) {
+        if (ac.class === subscriptionRequired) return "";
         let rows = quotaBuckets(ac);
         if (ac.tool === "antigravity")
           return `<div class="quota-groups">${[
@@ -1451,6 +1457,7 @@
       }
       function accountStatus(ac) {
         const cls = quotaClass(ac);
+        if (ac.class === subscriptionRequired) return pill("需要订阅", "warn");
         if (ac.class === "expired") return pill("需要重新登录", "error");
         if (partialAntigravity(ac)) return pill("部分用量");
         if (ac.tool === "antigravity" && !ac.buckets?.length) return pill("额度未知");
@@ -1859,6 +1866,9 @@
           );
           if (!unconfirmed.length)
             return `${label}查询已结束；${accounts.length} 个账号有已确认的用量记录，请以各账号“用量记录”时间为准。`;
+          const subscriptions = unconfirmed.filter((account) => account.class === subscriptionRequired).length;
+          if (subscriptions === unconfirmed.length)
+            return `已确认 ${accounts.length - subscriptions} 个账号的用量，另有 ${subscriptions} 个账号需要订阅。`;
           const expired = unconfirmed.filter(
             (account) =>
               account.class === "expired" ||
@@ -1873,6 +1883,7 @@
           tool === "grokbot"
             ? result?.buckets?.find((bucket) => bucket.id === "bot")?.class
             : result?.class;
+        if (cls === subscriptionRequired) return subscriptionMessage;
         if (cls === "expired")
           return `${label}未确认，认证已失效，请重新登录。`;
         if (tool === "antigravity" && cls === "unknown" && result?.buckets?.length)
@@ -2065,7 +2076,9 @@
             if (tool) {
               if (incomplete) {
                 const counts = [`更新 ${quota.updated} 个账号`];
-                if (quota.failed) counts.push(`失败 ${quota.failed} 个`);
+                const subscriptions = quota.subscription_required || 0;
+                if (subscriptions) counts.push(`${subscriptions} 个需要订阅`);
+                if (quota.failed > subscriptions) counts.push(`失败 ${quota.failed - subscriptions} 个`);
                 if (quota.skipped) counts.push(`跳过 ${quota.skipped} 个（未重新查询）`);
                 text = `${toolTitle(tool)}额度查询：${counts.join("，")}；状态已上报，请查看未更新账号的查询详情。`;
               } else text = quota.updated > 0

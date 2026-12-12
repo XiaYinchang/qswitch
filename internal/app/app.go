@@ -869,6 +869,13 @@ func (a *App) Forget(tool adapter.Tool, ref string) error {
 	return a.State.DeleteAccount(string(tool), b.Identity.StableID)
 }
 
+func accountUsedText(ac state.Account) string {
+	if ac.LastQuotaClass == string(quota.SubscriptionRequired) {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f%%", ac.LastUsedPct)
+}
+
 func (a *App) Status() string {
 	cfg := a.cfgSnapshot()
 	var b strings.Builder
@@ -894,8 +901,8 @@ func (a *App) Status() string {
 		if plan == "" {
 			plan = "-"
 		}
-		fmt.Fprintf(&b, "%s  active=%s plan=%s id=%s class=%s used=%.1f%% auto=%v desync=%v busy=%v blocked_by_pid=%v queued_since=%s chatgpt_app=%v\n",
-			t, label, plan, p.StableID, class, acc.LastUsedPct, cfg.General.AutoSwitch && cfg.ToolEnabled(string(t)) && a.Capabilities(t)["auto_switch"].Available, (p.Desync && (t != adapter.Cursor || a.cursorDesktopSync())), man.ManualBusy(), man.ManualPIDs(), queued(pend), aut.ChatGPTApp)
+		fmt.Fprintf(&b, "%s  active=%s plan=%s id=%s class=%s used=%s auto=%v desync=%v busy=%v blocked_by_pid=%v queued_since=%s chatgpt_app=%v\n",
+			t, label, plan, p.StableID, class, accountUsedText(acc), cfg.General.AutoSwitch && cfg.ToolEnabled(string(t)) && a.Capabilities(t)["auto_switch"].Available, (p.Desync && (t != adapter.Cursor || a.cursorDesktopSync())), man.ManualBusy(), man.ManualPIDs(), queued(pend), aut.ChatGPTApp)
 		if t == adapter.Antigravity {
 			fmt.Fprintf(&b, "  %s\n", AntigravityQuotaSummary(acc))
 		}
@@ -934,7 +941,7 @@ func (a *App) List(tool string) string {
 		if plan == "" {
 			plan = "-"
 		}
-		fmt.Fprintf(&b, "%s %s  %s  plan=%s  %s  class=%s used=%.1f%% reset=%s cool=%s incomplete=%v stale_cli=%v\n", mark, ac.Tool, accountLabel(ac), plan, ac.StableID, ac.LastQuotaClass, ac.LastUsedPct, reset, cool, ac.Incomplete, ac.StaleCLI)
+		fmt.Fprintf(&b, "%s %s  %s  plan=%s  %s  class=%s used=%s reset=%s cool=%s incomplete=%v stale_cli=%v\n", mark, ac.Tool, accountLabel(ac), plan, ac.StableID, ac.LastQuotaClass, accountUsedText(ac), reset, cool, ac.Incomplete, ac.StaleCLI)
 		if ac.Tool == string(adapter.Antigravity) {
 			fmt.Fprintf(&b, "  %s\n", AntigravityQuotaSummary(ac))
 		}
@@ -2039,6 +2046,14 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 		return res
 	}
 	var backoff int64
+	if res.Class == quota.SubscriptionRequired {
+		// Clear any previous "expired" diagnosis and old usage. Only back
+		// off quota checks; a token refresh cannot grant a subscription.
+		backoff = now.Add(cfg.Backoff()).Unix()
+		_ = a.State.SetRefreshBackoff(string(tool), id, 0)
+		_ = a.State.SetQuotaDetail(string(tool), id, "")
+		_ = a.State.SetCooling(string(tool), id, 0)
+	}
 	if res.Class == quota.Expired {
 		backoff = now.Add(cfg.Backoff()).Unix()
 		_ = a.State.SetRefreshBackoff(string(tool), id, backoff)

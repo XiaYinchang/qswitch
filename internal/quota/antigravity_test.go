@@ -300,3 +300,22 @@ func TestAntigravityUnusedWindowHasNoResetYet(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestAntigravityRecognizesOnlyExplicitSubscriptionDenial(t *testing.T) {
+	const denied = `{"error":{"status":"PERMISSION_DENIED","details":[{},{"reason":"SUBSCRIPTION_REQUIRED"}]}}`
+	if r := ParseAntigravityQuota(http.StatusForbidden, []byte(denied), 0); r.Class != SubscriptionRequired || !r.Authenticated || len(r.Buckets) > 0 {
+		t.Fatalf("unexpected denial: %+v", r)
+	}
+	for _, test := range []struct {
+		status int
+		body   string
+	}{
+		{http.StatusUnauthorized, denied},
+		{http.StatusForbidden, strings.Replace(denied, "SUBSCRIPTION_REQUIRED", "OTHER", 1)},
+		{http.StatusForbidden, `{"error":{"message":"SUBSCRIPTION_REQUIRED"}}`},
+	} {
+		if got := ParseAntigravityQuota(test.status, []byte(test.body), 0); got.Class != Expired {
+			t.Fatalf("unrelated denial: %+v", got)
+		}
+	}
+}

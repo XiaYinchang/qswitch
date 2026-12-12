@@ -21,6 +21,28 @@ const AntigravityQuotaURL = "https://daily-cloudcode-pa.googleapis.com/v1interna
 // antigravity/<version> form can yield only the third-party group with HTTP 200.
 const antigravityQuotaUserAgent = "antigravity/hub/2.39.0 qswitch/"
 
+// SubscriptionRequired is a quota entitlement decision, independent of
+// whether the user's OAuth login can be renewed.
+const SubscriptionRequired Class = "subscription_required"
+
+func antigravityNeedsSubscription(body []byte) bool {
+	var reply struct {
+		Error struct {
+			Status  string
+			Details []struct{ Reason string }
+		}
+	}
+	if json.Unmarshal(body, &reply) != nil || reply.Error.Status != "PERMISSION_DENIED" {
+		return false
+	}
+	for _, detail := range reply.Error.Details {
+		if detail.Reason == "SUBSCRIPTION_REQUIRED" {
+			return true
+		}
+	}
+	return false
+}
+
 type antigravityQuotaSummary struct {
 	Groups []struct {
 		Buckets []json.RawMessage `json:"buckets"`
@@ -47,6 +69,11 @@ func ParseAntigravityQuota(status int, body []byte, retryAfter time.Duration) Re
 
 func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, now time.Time) Result {
 	r := Result{Class: Unknown, Source: "http"}
+	if status == http.StatusForbidden && antigravityNeedsSubscription(body) {
+		r.Class = SubscriptionRequired
+		r.Authenticated = true
+		return r
+	}
 	if status == http.StatusUnauthorized || status == http.StatusForbidden {
 		r.Class = Expired
 		return r
