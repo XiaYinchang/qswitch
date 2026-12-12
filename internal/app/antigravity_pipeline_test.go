@@ -212,6 +212,9 @@ func TestAntigravityPipelineUnknownRevokesOldExhaustion(t *testing.T) {
 			if account.LastQuotaClass != string(quota.Unknown) || account.LastUsedPct != 0 || account.LastResetsAt != 0 || account.HTTPBackoffUntil <= a.now().Unix() {
 				t.Fatal("incomplete response retained old exhaustion or failed to schedule retry")
 			}
+			if len(result.Buckets) != 3 || result.Buckets[0].ObservedAt != account.LastHTTPAt {
+				t.Fatalf("partial snapshot does not match its observation time: %+v", result.Buckets)
+			}
 			if account.QuotaDetail != quota.EncodeBuckets(result.Buckets) {
 				t.Fatal("incomplete snapshot was merged with stale quota windows")
 			}

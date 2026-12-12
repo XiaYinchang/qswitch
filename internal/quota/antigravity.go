@@ -160,7 +160,7 @@ func (raw antigravityQuotaBucket) bucket(id string, now time.Time) (Bucket, bool
 	if !strings.HasSuffix(id, "_"+raw.Window) || (raw.Window != "5h" && raw.Window != "weekly") {
 		return Bucket{}, false
 	}
-	b := Bucket{ID: id, ObservedAt: now.Unix()}
+	b := Bucket{ID: id}
 	if raw.Disabled {
 		// Disabled windows carry placeholder fractions (both zero and one).
 		// Their reset is not a limit boundary for this account.

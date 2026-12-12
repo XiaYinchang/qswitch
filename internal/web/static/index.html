@@ -1326,8 +1326,11 @@
         return bucket.class !== "disabled" && clampPct(bucket.used_pct) == null;
       }
       function partialAntigravity(ac) {
-        return ac.tool === "antigravity" && ac.class === "unknown" &&
-          quotaBuckets(ac).some((b) => b.observed_at && b.observed_at <= ac.last_probe_at && !missingWindow(b));
+        if (ac.tool !== "antigravity" || ac.class !== "unknown" ||
+            ac.last_probe_source !== "http" || !ac.last_probe_at || !ac.buckets?.length)
+          return false;
+        return ac.buckets.every((b) => b.observed_at === ac.last_probe_at &&
+          (!b.resets_at || b.resets_at > Date.now() / 1000));
       }
       function quotaClass(ac) {
         if (
@@ -1353,7 +1356,7 @@
         if (sourceNote) parts.push(sourceNote);
         if (ac.class === "expired") parts.push("认证已失效，请重新登录。");
         if (partialAntigravity(ac)) {
-          parts.push("仅显示本次可核实的窗口，暂不自动切换。");
+          parts.push("仅显示最近一次查询可核实的窗口，暂不自动切换。");
           parts.push("查询时间 " + fmtTime(ac.last_probe_at));
           return parts.join(" · ");
         }
@@ -1409,7 +1412,7 @@
       }
       function groupStatus(rows, ac) {
         if (rows.some(missingWindow)) return "信息不完整";
-        if (partialAntigravity(ac)) return "本次记录";
+        if (partialAntigravity(ac)) return "部分记录";
         if (ac.quota_stale || ac.class === "unknown" || ac.class === "expired")
           return "历史记录";
         return rows.some((b) => clampPct(b.used_pct) >= 100) ? "受限" : "可用";

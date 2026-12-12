@@ -25,10 +25,13 @@ const inactive={...base,buckets:[...base.buckets.slice(0,2),{id:ids[2],class:'di
 html=accountHTML(inactive,tool);
 assert(html.includes('当前不适用'));assert.equal(quotaClass(inactive),'ok');
 assert(!html.includes('用量未知'));assert(!html.includes('已用 0%'));assert(!html.includes('暂不自动切换'));
-const partial={...base,class:'unknown',quota_stale:true,last_probe_at:1900000000,buckets:[{id:ids[1],used_pct:73,observed_at:1900000000}]};
+const partial={...base,class:'unknown',quota_stale:true,last_probe_source:'http',last_probe_at:1900000000,buckets:[{id:ids[1],used_pct:73,observed_at:1900000000}]};
 html=accountHTML(partial,tool);
 assert(html.includes('已用 73%'));assert(html.includes('部分用量'));assert(!html.includes('历史额度'));assert(html.includes('暂不自动切换'));
 assert(!accountStatus({...partial,buckets:[]}).includes('历史额度'));
+assert(!partialAntigravity({...partial,last_probe_source:'credentials'}));
+assert(!partialAntigravity({...partial,last_probe_at:partial.last_probe_at+1}));
+assert(!partialAntigravity({...partial,buckets:[{...partial.buckets[0],resets_at:1}]}));
 const note=switchNote({tool:'antigravity',busy:true,pending_to:'synthetic-target',accounts:[]});
 assert(note.includes('等待桌面 App 和 CLI 会话空闲'));assert(note.includes('再次核验两组额度'));assert(!note.includes('重启'));
 assert(loginGuidance(tool).includes('qswitch run antigravity'));
