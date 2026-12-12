@@ -111,7 +111,15 @@ func antigravityUsageText(data []byte) string {
 				continue
 			}
 			l := items[0]
-			if l.Disabled || l.Window != w.id || l.Fraction == nil || *l.Fraction < 0 || *l.Fraction > 1 {
+			if l.Window != w.id {
+				continue
+			}
+			if l.Disabled {
+				lines[len(lines)-1] = label + "当前不适用"
+				known++
+				continue
+			}
+			if l.Fraction == nil || *l.Fraction < 0 || *l.Fraction > 1 {
 				continue
 			}
 			remaining := *l.Fraction * 100

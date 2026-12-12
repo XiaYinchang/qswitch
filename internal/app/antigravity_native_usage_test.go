@@ -27,6 +27,10 @@ func TestAntigravityNativeUsageShowsOnlyExplicitMatchingWindows(t *testing.T) {
 	if strings.Contains(got, "1970") || strings.Contains(got, "Claude / GPT 周额度剩余 0%") || strings.Contains(got, "credits") {
 		t.Fatal(got)
 	}
+	disabled := strings.Replace(data, `"remaining_fraction":1,`, `"remaining_fraction":1,"disabled":true,`, 1)
+	if got := antigravityUsageText([]byte(disabled)); !strings.Contains(got, "Claude / GPT 5 小时当前不适用") || strings.Contains(got, "剩余 100%") {
+		t.Fatal(got)
+	}
 	if got := antigravityUsageText([]byte(strings.Replace(data, "SUCCESS", "ERROR", 1))); got != "" {
 		t.Fatal(got)
 	}
