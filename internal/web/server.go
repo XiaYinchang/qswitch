@@ -382,7 +382,11 @@ func (s *Server) postProbe(w http.ResponseWriter, r *http.Request) {
 			s.App.ProbeHTTP(ctx, t, true)
 			s.App.ProbeRecovered(ctx, t, true)
 		}
-		writeJSON(w, 200, s.App.Overview())
+		view := s.App.Overview()
+		if req.Tool == string(adapter.Antigravity) {
+			view.NativeUsage = s.App.AntigravityNativeUsage(ctx)
+		}
+		writeJSON(w, 200, view)
 		return
 	}
 	t, err := adapter.ParseTool(req.Tool)

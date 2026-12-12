@@ -2533,11 +2533,15 @@ func (a *App) Apply(tool adapter.Tool, killCLI bool) error {
 
 func (a *App) Doctor() string { return a.doctorTools(a.ManagedTools()) }
 
-func (a *App) DoctorTool(tool adapter.Tool) string {
+func (a *App) DoctorTool(ctx context.Context, tool adapter.Tool) string {
 	if err := a.CheckScope(tool); err != nil {
 		return err.Error()
 	}
-	return a.doctorTools([]adapter.Tool{tool})
+	report := a.doctorTools([]adapter.Tool{tool})
+	if tool == adapter.Antigravity {
+		report += a.AntigravityNativeUsage(ctx) + "\n"
+	}
+	return report
 }
 
 func (a *App) doctorTools(tools []adapter.Tool) string {

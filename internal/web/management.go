@@ -109,7 +109,7 @@ func (s *Server) getDiagnostics(w http.ResponseWriter, r *http.Request) {
 	if !s.requireTool(w, tool, "") {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"instance": s.App.Instance(), "tool": tool, "capabilities": s.App.Capabilities(tool), "diagnostics": s.App.DoctorTool(tool)})
+	writeJSON(w, 200, map[string]any{"instance": s.App.Instance(), "tool": tool, "capabilities": s.App.Capabilities(tool), "diagnostics": s.App.DoctorTool(r.Context(), tool)})
 }
 
 func (s *Server) getEnvironments(w http.ResponseWriter, r *http.Request) {
