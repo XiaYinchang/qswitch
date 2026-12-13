@@ -231,7 +231,7 @@ func TestLauncherRegistersNativeRPCAndCleansUpOnChildExit(t *testing.T) {
 					if err := json.Unmarshal(body, &record); err != nil {
 						t.Fatal(err)
 					}
-					endpoint = Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, CSRF: record.CSRF, CloudCodeEndpoint: record.CloudCodeEndpoint}
+					endpoint = Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, CSRF: record.CSRF, CloudCodeEndpoint: record.CloudCodeEndpoint, cli: true}
 					break
 				}
 				time.Sleep(20 * time.Millisecond)

@@ -28,6 +28,7 @@ type Endpoint struct {
 	HTTPSPort         int    `json:"httpsPort"`
 	CSRF              string `json:"-"`
 	CloudCodeEndpoint string `json:"-"` // Only populated from qswitch's private CLI launch record.
+	cli               bool
 }
 
 // String keeps fmt-based diagnostics from accidentally rendering the CSRF.
@@ -50,10 +51,10 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 	if err != nil {
 		return nil, errors.New("antigravity discovery: process list unavailable")
 	}
-	active := make(map[int]bool)
+	active := make(map[int]string)
 	for _, process := range processes {
 		if process.PID > 0 && nativeRPCProcess(process.Command) {
-			active[process.PID] = true
+			active[process.PID] = strings.TrimSuffix(processName(process.Command), ".exe")
 		}
 	}
 	var endpoints []Endpoint
@@ -88,7 +89,7 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 			if json.Unmarshal(raw, &record) != nil {
 				return nil, errors.New("antigravity discovery: invalid daemon metadata")
 			}
-			if !active[record.PID] {
+			if active[record.PID] == "" {
 				continue
 			} // Old daemon records are not live endpoints.
 			if record.HTTPSPort < 1 || record.HTTPSPort > 65535 || strings.TrimSpace(record.CSRF) == "" {
@@ -113,7 +114,7 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 				continue
 			}
 			seen[key] = len(endpoints)
-			endpoints = append(endpoints, Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, CSRF: record.CSRF, CloudCodeEndpoint: cloudEndpoint})
+			endpoints = append(endpoints, Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, CSRF: record.CSRF, CloudCodeEndpoint: cloudEndpoint, cli: active[record.PID] == "agy"})
 		}
 	}
 	if len(active) != 0 && len(endpoints) == 0 {
@@ -372,9 +373,15 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	for {
+	// A running CLI can retain its old login even after a successful quota
+	// refresh. Don't trigger desktop hydration (which can rewrite the keychain)
+	// until every CLI has acknowledged the target account.
+	syncGroup := func(cli bool) bool {
 		allMatch := true
 		for _, endpoint := range endpoints {
+			if endpoint.cli != cli {
+				continue
+			}
 			if err := endpoint.Call(ctx, "GetAuthStatus", struct{}{}, nil); err != nil {
 				allMatch = false
 				continue
@@ -390,11 +397,18 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 				allMatch = false
 			}
 		}
-		if allMatch {
+		return allMatch
+	}
+	for {
+		cliReady := syncGroup(true)
+		if cliReady && syncGroup(false) {
 			return nil
 		}
 		select {
 		case <-ctx.Done():
+			if !cliReady {
+				return fmt.Errorf("antigravity: 运行中的 CLI 未确认新账号，请退出 agy 后重新切换，再打开 CLI (%w)", ctx.Err())
+			}
 			return fmt.Errorf("antigravity sync: active account was not confirmed: %w", ctx.Err())
 		case <-time.After(200 * time.Millisecond):
 		}

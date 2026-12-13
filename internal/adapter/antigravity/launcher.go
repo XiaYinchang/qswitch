@@ -180,7 +180,7 @@ func runCLI(ctx context.Context, dataDir, binary string, args []string, stdin io
 			if port == 0 || port == registeredPort {
 				continue
 			}
-			endpoint := Endpoint{PID: cmd.Process.Pid, HTTPSPort: port, CSRF: csrf, CloudCodeEndpoint: cloudEndpoint}
+			endpoint := Endpoint{PID: cmd.Process.Pid, HTTPSPort: port, CSRF: csrf, CloudCodeEndpoint: cloudEndpoint, cli: true}
 			probe, cancel := context.WithTimeout(ctx, 2*time.Second)
 			err = endpoint.Call(probe, "GetAuthStatus", struct{}{}, nil)
 			cancel()
