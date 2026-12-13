@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ const (
 	nativeAccount      = "antigravity"
 	unifiedAccount     = "antigravity-unified"
 	unifiedMarker      = "antigravity-unified-session"
+	cliLoginFile       = "antigravity-oauth-token"
+	unifiedCLIFile     = cliLoginFile + "-unified"
 	maxCredentialBytes = 64 << 10
 )
 
@@ -79,9 +82,8 @@ type unifiedProvider interface {
 	unifiedKeyring() credentialBackend
 }
 
-// Newer macOS clients leave the previous account in the legacy keyring.
-// Once migrated, neither that item nor its fallback files establish a login.
-// Keep the selected backend pinned through write, readback and rollback.
+// The desktop and an SSH CLI can migrate independently. Pin the selected
+// keyring and file locations through write, readback and rollback.
 func readNativeSlot(home string, backend credentialBackend) (nativeSlot, []byte, error) {
 	if provider, ok := backend.(unifiedProvider); ok {
 		slot := nativeSlot{credentialBackend: provider.unifiedKeyring(), account: unifiedAccount}
@@ -93,20 +95,61 @@ func readNativeSlot(home string, backend credentialBackend) (nativeSlot, []byte,
 		// A present item is sufficient. The marker also prevents resurrecting
 		// a stale account when the unified item is empty or has been removed.
 		if statErr == nil || !errors.Is(err, ErrCredentialNotFound) {
+			files, fileErr := activeCredentialFiles(home, true)
+			if fileErr != nil {
+				return slot, nil, fileErr
+			}
+			slot.files = files
 			return slot, raw, err
 		}
 	}
+	files, err := activeCredentialFiles(home, false)
+	if err != nil {
+		return nativeSlot{}, nil, err
+	}
 	raw, err := backend.Read()
-	return nativeSlot{backend, nativeAccount, CredentialPaths(home)}, raw, err
+	return nativeSlot{backend, nativeAccount, files}, raw, err
 }
 
 // CredentialPaths lists only native locations, never backups or arbitrary profiles.
 func CredentialPaths(home string) []string {
 	return []string{
 		filepath.Join(home, ".gemini", "jetski-standalone-oauth-token"),
-		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
+		filepath.Join(home, ".gemini", "antigravity-cli", cliLoginFile),
 		filepath.Join(home, ".gemini", "antigravity", "antigravity-oauth-token"),
+		filepath.Join(home, ".gemini", "antigravity-cli", unifiedCLIFile),
 	}
+}
+
+// When agy cannot use the desktop keychain, it writes a private CLI file.
+// Its session marker can outlive that login. Never revive the old CLI file
+// after sign-out, or create a new file on a keychain-only machine.
+func activeCredentialFiles(home string, unifiedDesktop bool) ([]string, error) {
+	dir := filepath.Join(home, ".gemini", "antigravity-cli")
+	unified := filepath.Join(dir, unifiedCLIFile)
+	legacy := filepath.Join(dir, cliLoginFile)
+	marker, err := os.Lstat(unified + "-session")
+	if (err == nil && !marker.Mode().IsRegular()) || (err != nil && !errors.Is(err, os.ErrNotExist)) {
+		return nil, errors.New("antigravity: cannot verify CLI session marker")
+	}
+	migrated := err == nil
+	paths := CredentialPaths(home)
+	var active []string
+	for _, path := range paths {
+		if unifiedDesktop && path != unified {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("antigravity: cannot verify CLI login location")
+		}
+		migrated = migrated || path == unified
+		active = append(active, path)
+	}
+	return slices.DeleteFunc(active, func(path string) bool { return migrated && path == legacy }), nil
 }
 
 func ParseCredential(raw []byte) (Credential, error) {
@@ -262,9 +305,6 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 	var files []snapshot
 	for _, path := range slot.files {
 		old, err := readCredentialFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
 		if err != nil {
 			return err
 		}
@@ -288,6 +328,13 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		if current.account != slot.account || (keyExisted && (err != nil || !bytes.Equal(check, previous))) || (!keyExisted && !errors.Is(err, ErrCredentialNotFound)) {
 			return errors.New("native Antigravity credential changed during switch preparation")
 		}
+	}
+	filesMatch := func() bool {
+		current, err := activeCredentialFiles(home, slot.account == unifiedAccount)
+		return err == nil && slices.Equal(current, slot.files)
+	}
+	if !filesMatch() {
+		return errors.New("antigravity: login locations changed during switch preparation")
 	}
 	completed := 0
 	keyWritten := false
@@ -339,6 +386,13 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		keyWritten = true
 	}
 	for _, f := range files {
+		// A keychain prompt can block long enough for a new SSH login.
+		if keyWritten || completed > 0 {
+			check, err := readCredentialFile(f.path)
+			if err != nil || !bytes.Equal(check, f.raw) || !filesMatch() {
+				return rollback(errors.New("antigravity: login changed before file write"))
+			}
+		}
 		if err := writeFile(f.path, next, 0o600); err != nil {
 			return rollback(errors.New("write Antigravity credential file failed"))
 		}
@@ -349,6 +403,9 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		if current.account != slot.account || err != nil || !bytes.Equal(check, next) {
 			return rollback(errors.New("native Antigravity credential readback failed"))
 		}
+	}
+	if !filesMatch() {
+		return rollback(errors.New("antigravity: login locations changed during switch"))
 	}
 	for _, f := range files {
 		check, err := readCredentialFile(f.path)

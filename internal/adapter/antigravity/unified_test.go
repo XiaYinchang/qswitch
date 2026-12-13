@@ -129,3 +129,120 @@ func TestNativeSessionMigrationDuringSwitch(t *testing.T) {
 		t.Fatal("failed unified write did not roll back to the correct item")
 	}
 }
+
+func TestSSHLoginMigratesIndependentlyOfDesktop(t *testing.T) {
+	for _, desktop := range []string{"legacy", "unified"} {
+		t.Run(desktop, func(t *testing.T) {
+			h := newAdapterHarness(t)
+			cli := filepath.Join(h.home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+			ssh := cli + "-unified"
+			original := syntheticCredential("remote")
+			putSyntheticCredential(t, cli, syntheticCredential("retired"))
+			putSyntheticCredential(t, ssh, original)
+			putSyntheticCredential(t, ssh+"-session", nil)
+			active := h.backend
+			key := &memoryCredentialBackend{}
+			keys := dualKeyring{active, key}
+			if desktop == "unified" {
+				keys = dualKeyring{key, active}
+			}
+			h.adapter.deps.read = func(home string) ([]Candidate, error) { return readCredentials(home, keys) }
+			h.nativeClient(t, 101, "old@example.invalid", syntheticIdleActivity)
+			blobs, warnings, err := h.adapter.Capture(h.home)
+			if err != nil || len(warnings) > 0 || len(blobs) != 2 || blobs[0].Identity.Email != "old@example.invalid" || blobs[1].Identity.Email != "remote@example.invalid" {
+				t.Fatalf("desktop and remote login not both captured: count=%d err=%v", len(blobs), err)
+			}
+			before := bytes.Clone(active.raw)
+			var undo func() error
+			if err := writeCredentialTransaction(h.home, syntheticCredential("target"), keys, livefile.AtomicWrite, &undo, nil); err != nil {
+				t.Fatal(err)
+			}
+			now, err := os.ReadFile(ssh)
+			if err != nil || !bytes.Equal(now, active.raw) || bytes.Equal(now, original) || key.writes != 0 {
+				t.Fatal("desktop and SSH did not switch together")
+			}
+			if err := undo(); err != nil {
+				t.Fatal(err)
+			}
+			old, err := os.ReadFile(ssh)
+			if err != nil || !bytes.Equal(old, original) || !bytes.Equal(active.raw, before) {
+				t.Fatal("rollback did not restore distinct logins")
+			}
+			if retired, err := os.ReadFile(cli); err != nil || !bytes.Equal(retired, syntheticCredential("retired")) {
+				t.Fatal("retired login changed")
+			}
+			if err := os.Remove(ssh); err != nil {
+				t.Fatal(err)
+			}
+			got, err := readCredentials(h.home, keys)
+			if err != nil || len(got) != 1 || got[0].Credential.IDTokenEmail != "old@example.invalid" {
+				t.Fatal("SSH logout restored a retired account")
+			}
+		})
+	}
+}
+
+func TestSSHLoginChangedDuringPreparation(t *testing.T) {
+	home := t.TempDir()
+	file := filepath.Join(home, ".gemini", "antigravity-cli", unifiedCLIFile)
+	bk := &memoryCredentialBackend{raw: syntheticCredential("desktop")}
+	reads := 0
+	intercepted := &interceptedCredentialBackend{credentialBackend: bk, readHook: func() {
+		reads++
+		if reads == 1 {
+			putSyntheticCredential(t, file, syntheticCredential("remote"))
+		}
+	}}
+	if err := writeCredential(home, syntheticCredential("target"), intercepted, livefile.AtomicWrite); err == nil || bk.writes != 0 {
+		t.Fatal("ignored SSH login during switch preparation")
+	}
+	if raw, err := os.ReadFile(file); err != nil || !bytes.Equal(raw, syntheticCredential("remote")) {
+		t.Fatal("overwrote external SSH login")
+	}
+}
+
+type keyringWithLoginHook struct {
+	*memoryCredentialBackend
+	onFirstWrite func()
+}
+
+func (k *keyringWithLoginHook) Write(raw []byte) error {
+	if k.writes == 0 {
+		k.onFirstWrite()
+	}
+	return k.memoryCredentialBackend.Write(raw)
+}
+
+func TestSSHChangesDuringKeyringWriteArePreserved(t *testing.T) {
+	for _, mode := range []string{"created", "replaced", "removed"} {
+		t.Run(mode, func(t *testing.T) {
+			home := t.TempDir()
+			file := filepath.Join(home, ".gemini", "antigravity-cli", unifiedCLIFile)
+			putSyntheticCredential(t, file+"-session", nil)
+			if mode != "created" {
+				putSyntheticCredential(t, file, syntheticCredential("original"))
+			}
+			remote := syntheticCredential("external")
+			bk := &keyringWithLoginHook{&memoryCredentialBackend{raw: syntheticCredential("desktop")}, func() {
+				if mode == "removed" {
+					if err := os.Remove(file); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					putSyntheticCredential(t, file, remote)
+				}
+			}}
+			if err := writeCredential(home, syntheticCredential("target"), bk, livefile.AtomicWrite); err == nil || !bytes.Equal(bk.raw, syntheticCredential("desktop")) {
+				t.Fatal("desktop login did not roll back")
+			}
+			got, err := os.ReadFile(file)
+			if mode == "removed" {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("recreated a signed-out login")
+				}
+			} else if err != nil || !bytes.Equal(got, remote) {
+				t.Fatal("external login was replaced")
+			}
+		})
+	}
+}
