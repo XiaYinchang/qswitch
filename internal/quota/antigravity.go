@@ -17,6 +17,11 @@ import (
 // AntigravityQuotaURL is the consumer subscription endpoint on the daily channel.
 const AntigravityQuotaURL = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
 
+const (
+	AntigravityNativeSource = "antigravity_native"
+	AntigravityModelsSource = "antigravity_models"
+)
+
 // The service negotiates the Gemini group by product family. The generic
 // antigravity/<version> form can yield only the third-party group with HTTP 200.
 const antigravityQuotaUserAgent = "antigravity/hub/2.39.0 qswitch/"
@@ -116,12 +121,14 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 	buckets := make(map[string]Bucket, 4)
 	seen := make(map[string]bool, 4)
 	invalid := false
+	modelsOnly := len(summary.Groups) == 1 && len(summary.Groups[0].Buckets) > 0
 	for _, group := range summary.Groups {
 		binding, extra := false, false
 		for _, item := range group.Buckets {
 			var raw antigravityQuotaBucket
 			err := json.Unmarshal(item, &raw)
 			id := antigravityBucketID(raw.ID)
+			modelsOnly = modelsOnly && err == nil && id == "" && raw.ID != "" && raw.Window == "" && raw.RemainingFraction != nil
 			if id == "" {
 				extra = true
 				continue
@@ -141,6 +148,10 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 		}
 		// Independent credit/model groups do not change subscription limits.
 		invalid = invalid || (binding && extra)
+	}
+	if modelsOnly {
+		r.Source = AntigravityModelsSource
+		return r
 	}
 	for _, id := range []string{"gemini_5h", "gemini_weekly", "third_party_5h", "third_party_weekly"} {
 		if bucket, ok := buckets[id]; ok {

@@ -1345,6 +1345,10 @@
         return ac.class || "unknown";
       }
       function quotaSourceNote(tool, source) {
+        if (tool === "antigravity" && source === "antigravity_native")
+          return "额度来自本机 Antigravity 客户端，查询时已核对邮箱。";
+        if (tool === "antigravity" && source === "antigravity_models")
+          return "云端只返回了各模型的用量。请在桌面 App 登录此账号后查询分组额度。";
         return tool === "antigravity" && source === "endpoint_unknown"
           ? "无法确认 Antigravity 的额度服务入口；请启动已配置的客户端后刷新。"
           : "";
@@ -2344,7 +2348,7 @@
             claude:
               "只协调 qswitch run claude 受管会话，更新共享登录。受管会话重启可能中断后台任务和定时任务；只保证已提交对话，恢复后应检查未完成的工作。普通 Claude 会话不被控制。",
             antigravity:
-              "统一切换本机 Antigravity 桌面 App 和 CLI 的共享账号。等待会话空闲后更新认证，不重启客户端。",
+              "等待会话空闲后切换本机 Antigravity 账号，不重启客户端。如果运行中的 CLI 未确认新账号，请退出 agy 后重试。",
           }[tool] || "切换前会核验账号和会话状态。"
         );
       }
@@ -2780,7 +2784,7 @@
                   { tool: actionTool(tool), id, kill_cli: true },
                   () =>
                     tool === "antigravity"
-                      ? "Antigravity 本机 App 和 CLI 账号已切换。"
+                      ? "Antigravity 本机 App 和 CLI 账号已切换。如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。"
                       : "账号切换已完成。",
                 ),
             });

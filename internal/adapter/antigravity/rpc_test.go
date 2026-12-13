@@ -66,7 +66,7 @@ func TestRPCDiscoverNativeDesktopAndCLIRecords(t *testing.T) {
 	if err != nil || len(endpoints) != 2 {
 		t.Fatalf("discover count=%d err=%v", len(endpoints), err)
 	}
-	if endpoints[0].PID != 101 || endpoints[1].PID != 102 {
+	if endpoints[0].PID != 101 || endpoints[1].PID != 102 || endpoints[0].cli || !endpoints[1].cli {
 		t.Fatalf("wrong native process selection: %v", endpoints)
 	}
 }
@@ -81,6 +81,34 @@ func TestRPCDiscoverRequiresRecordForActiveNativeBackend(t *testing.T) {
 	endpoints, err := Discover(t.TempDir(), func() ([]adapter.Proc, error) { return nil, nil })
 	if err != nil || len(endpoints) != 0 {
 		t.Fatalf("no native process should be an empty discovery: %v %v", endpoints, err)
+	}
+}
+
+func TestBackgroundUpdaterIsNotAnInteractiveLogin(t *testing.T) {
+	const update = "/opt/bin/agy --bg-updater --app_data_dir=/example/cli --gemini_dir=/example/data"
+	if nativeRPCProcess(update) {
+		t.Fatal("the native updater cannot provide a session endpoint")
+	}
+	for _, command := range []string{
+		"/opt/bin/agy", "agy --bg-updater", "agy login --no-browser",
+		"agy --bg-updater=false --app_data_dir=/example/cli --gemini_dir=/example/data",
+		"agy --bg-updater --app_data_dir= --gemini_dir=/example/data",
+		"agy --print " + update, update + " --conversation example",
+		"language_server --bg-updater --app_data_dir=/example/cli --gemini_dir=/example/data",
+	} {
+		if !nativeRPCProcess(command) {
+			t.Errorf("unverified session escaped the switch guard: %s", command)
+		}
+	}
+	h := newAdapterHarness(t)
+	h.procs = []adapter.Proc{{PID: 301, Command: update}}
+	blobs, _, err := h.adapter.Capture(h.home)
+	if err != nil || len(blobs) != 1 {
+		t.Fatalf("updater prevented capture: %v", err)
+	}
+	h.procs = append(h.procs, adapter.Proc{PID: 302, Command: "agy --conversation example"})
+	if _, _, err := h.adapter.Capture(h.home); err == nil {
+		t.Fatal("updater hid an unverified session")
 	}
 }
 
@@ -279,5 +307,33 @@ func TestRPCSyncMismatchTimesOutWithoutReturningPrivateResponse(t *testing.T) {
 	err := SyncEndpoints(ctx, []Endpoint{endpoint}, "target@example.test")
 	if err == nil || strings.Contains(err.Error(), "wrong-private") {
 		t.Fatalf("sync mismatch error=%v", err)
+	}
+}
+
+func TestSyncChecksCLIIdentityBeforeRefreshingDesktop(t *testing.T) {
+	var desktopCalls atomic.Int32
+	var ready atomic.Bool
+	desktop := rpcTestEndpoint(t, func(w http.ResponseWriter, _ *http.Request) {
+		desktopCalls.Add(1)
+		_, _ = io.WriteString(w, `{"userStatus":{"email":"target@example.test"}}`)
+	})
+	cli := rpcTestEndpoint(t, func(w http.ResponseWriter, _ *http.Request) {
+		if ready.Load() {
+			_, _ = io.WriteString(w, `{"userStatus":{"email":"target@example.test"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"userStatus":{"email":"old@example.test"}}`)
+	})
+	cli.cli = true
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	endpoints := []Endpoint{desktop, cli}
+	err := SyncEndpoints(ctx, endpoints, "target@example.test")
+	if err == nil || !strings.Contains(err.Error(), "退出 agy") || desktopCalls.Load() != 0 {
+		t.Fatalf("stale CLI allowed desktop activation: calls=%d err=%v", desktopCalls.Load(), err)
+	}
+	ready.Store(true)
+	if err := SyncEndpoints(context.Background(), endpoints, "target@example.test"); err != nil || desktopCalls.Load() == 0 {
+		t.Fatalf("matching CLI prevented desktop activation: %v", err)
 	}
 }

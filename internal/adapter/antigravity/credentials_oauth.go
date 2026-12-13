@@ -34,11 +34,17 @@ var nativeOAuthCache struct {
 	configs map[string]OAuthConfig
 }
 
-func loadNativeOAuthConfig(method string) (OAuthConfig, error) {
-	id, hash := consumerClientID, consumerSecretHash
-	if method == "gcp" {
-		id, hash = gcpClientID, gcpSecretHash
+// Unified personal logins use the same installed OAuth application as the
+// cloud client. Their account type remains consumer for access checks.
+func nativeOAuthApplication(credential Credential) (string, string) {
+	if credential.Unified || credential.AuthMethod == "gcp" {
+		return gcpClientID, gcpSecretHash
 	}
+	return consumerClientID, consumerSecretHash
+}
+
+func loadNativeOAuthConfig(credential Credential) (OAuthConfig, error) {
+	id, hash := nativeOAuthApplication(credential)
 	nativeOAuthCache.Lock()
 	defer nativeOAuthCache.Unlock()
 	if config, ok := nativeOAuthCache.configs[id]; ok {

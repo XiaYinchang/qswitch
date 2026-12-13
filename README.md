@@ -37,10 +37,16 @@ Google 明确返回 `SUBSCRIPTION_REQUIRED` 时，账号显示“需要订阅”
 
 1. 安装对应系统的 [qswitch 发布包](https://github.com/XiaYinchang/qswitch/releases)，其中包含 `qswitch` 和 `qswitchd`。发布页的 `SHA256SUMS` 可校验下载结果。
 2. 先运行 `qswitch disable-auto --tool antigravity`，再启动 `qswitchd --tool antigravity`。新安装默认开启自动切换，这里先关闭，收录完成后再开启。该 daemon 只管理 Antigravity；已有 qswitch 用户关闭自动切换后继续使用原来的 daemon 即可。管理页面默认是 `http://127.0.0.1:7432`。
-3. 自己在 Antigravity App 或 `qswitch run antigravity` 打开的原生 CLI 完成官方登录。qswitch 自动核验账号身份并收录，页面出现该账号后再登录下一个账号。也可执行 `qswitch capture --tool antigravity` 立即收录。若已通过直接运行 `agy` 登录，先退出这个 CLI，再收录即可。
+3. 在桌面 App 登录，或等桌面会话空闲后退出 App，运行 `agy login` 登录。Google 要求本人验证时，按页面提示完成验证。等登录命令结束，运行 `agy login --status` 核对邮箱，再运行 `qswitch capture --tool antigravity` 立即收录。也可以等后台自动收录。确认管理页显示目标邮箱后再登录下一个账号。
 4. 用 `qswitch list --tool antigravity` 查看已收录账号，`qswitch probe --tool antigravity` 查询额度，`qswitch enable-auto --tool antigravity` 开启自动切换。
 
 首次访问系统凭据存储可能需要系统授权。钥匙串锁定、身份核验失败或运行中客户端身份冲突会明确报错，不把旧文件中的邮箱直接当成当前登录。账号快照保存在 qswitch 加密仓库中；此后的官方登录不会删除已收录账号。
+
+手动切换可在管理页选择账号，点击「切换到此账号」，或运行 `qswitch switch antigravity <邮箱>`。切换后如果桌面 App 的设置页仍显示旧邮箱，先保存草稿，再在 App 中选择 Reload 刷新窗口。
+
+部分版本的 `agy` 即使已空闲，也可能继续使用启动时的账号。若提示「运行中的 CLI 未确认新账号」，请等任务完成，保存草稿并退出 CLI。切换后重新运行 `qswitch run antigravity`，用 `agy login --status` 核对邮箱。切换期间无需退出桌面 App。
+
+通过 SSH 添加账号时，在目标机器运行 `agy login --no-browser`，在自己的浏览器中打开登录链接，按提示完成验证并将一次性授权码交还原终端。等命令结束后，在目标机器的 qswitch 管理页点击「收录当前账号」。如果桌面 App 仍使用原账号，请在列表里确认新邮箱已出现，再点击「切换到此账号」。qswitch 会同步更新桌面登录和已存在的远程 CLI 登录文件，无需跨机复制凭据。
 
 ### 切换规则
 
@@ -55,6 +61,8 @@ Google 明确返回 `SUBSCRIPTION_REQUIRED` 时，账号显示“需要订阅”
 每组同时受 5 小时和周窗口约束，任一有效窗口达到 100% 即表示该组受限。微小正余额仍视为有额度。两组确认耗尽的记录只在其有效恢复时间前使用；组内全部阻断窗口解除后该组才恢复，任一组恢复后即取消耗尽切号。候选号仍按最长窗口重置时间最早优先，不使用 Claude 的提前切换策略。
 
 网页与 CLI 分别展示四个窗口和重置时间。缺失数据保持未知；AI Credits 是额外付费额度，不属于第三方模型组，既有付费设置不由 qswitch 修改。
+
+如果云端只返回各模型的用量，qswitch 会向本机正在运行的桌面 App 或受管 CLI 查询当前账号的分组额度。其他账号的分组额度仍可能显示未知。需要核实时，切换到该账号，打开桌面 App 后点击「查询用量」。
 
 ### 会话与异常
 

@@ -28,7 +28,7 @@ func QuotaResultUpdated(result quota.Result) bool {
 		return false
 	}
 	switch result.Source {
-	case "http", "http_402", "http_usage_limit":
+	case "http", "http_402", "http_usage_limit", quota.AntigravityNativeSource:
 		return true
 	default:
 		return false

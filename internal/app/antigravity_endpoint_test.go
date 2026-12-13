@@ -6,16 +6,94 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"qswitch/internal/adapter"
 	"qswitch/internal/quota"
 	"qswitch/internal/state"
 )
+
+func TestAntigravityModelListNeedsVerifiedLiveQuota(t *testing.T) {
+	for _, mode := range []string{"current", "parked", "other-client", "changed", "partial", "empty-cloud", "cloud-denial"} {
+		t.Run(mode, func(t *testing.T) {
+			a, now := antigravityPipelineFixture(t)
+			ptr := state.Pointer{Tool: string(adapter.Antigravity), StableID: antigravityPipelineID, Gen: 2}
+			if mode == "parked" {
+				ptr.StableID = "other"
+			}
+			if err := a.State.SetPointer(ptr); err != nil {
+				t.Fatal(err)
+			}
+			var reads, summaries atomic.Int32
+			omit := -1
+			if mode == "partial" {
+				omit = 0
+			}
+			body := antigravityPipelineBody(t, now, [4]float64{1, 0.75, 0.5, 0.25}, omit, -1)
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch filepath.Base(r.URL.Path) {
+				case "GetUserStatus":
+					n := reads.Add(1)
+					email := "pipeline@example.test"
+					if mode == "other-client" || (mode == "changed" && n > 1) {
+						email = "other@example.test"
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"userStatus": map[string]string{"email": email}})
+				case "RetrieveUserQuotaSummary":
+					summaries.Add(1)
+					var req struct {
+						ForceRefresh bool `json:"forceRefresh"`
+					}
+					if json.NewDecoder(r.Body).Decode(&req) != nil || !req.ForceRefresh {
+						t.Error("did not ask for a fresh summary")
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"response": json.RawMessage(body)})
+				default:
+					t.Error("unexpected request")
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer srv.Close()
+			path := filepath.Join(a.UserHome, ".gemini", "antigravity", "daemon", "synthetic_endpoint.json")
+			raw, _ := json.Marshal(map[string]any{"pid": 43101, "httpsPort": srv.Listener.Addr().(*net.TCPAddr).Port, "csrfToken": "synthetic-local"})
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			antigravityPipelineHTTP(t, a, func() []byte {
+				switch mode {
+				case "empty-cloud":
+					return []byte(`{"groups":[]}`)
+				case "cloud-denial":
+					return []byte(`{"error":{"message":"unavailable"}}`)
+				}
+				return []byte(`{"groups":[{"buckets":[{"bucketId":"example-model","remainingFraction":1}]}]}`)
+			})
+			got := a.ProbeAccount(context.Background(), adapter.Antigravity, antigravityPipelineID)
+			if mode == "current" {
+				if !QuotaResultUpdated(got) || got.Source != quota.AntigravityNativeSource || len(got.Buckets) != 4 || reads.Load() != 2 || summaries.Load() != 1 {
+					t.Fatalf("unverified result: %s/%s reads=%d calls=%d", got.Source, got.Class, reads.Load(), summaries.Load())
+				}
+				return
+			}
+			if got.Class != quota.Unknown || len(got.Buckets) != 0 {
+				t.Fatal("unverified windows escaped")
+			}
+			if mode != "changed" && mode != "partial" && summaries.Load() != 0 {
+				t.Fatal("queried an unrelated client")
+			}
+			if mode == "parked" && (reads.Load() != 0 || got.Source != quota.AntigravityModelsSource) {
+				t.Fatal("parked account did not stay independent")
+			}
+		})
+	}
+}
 
 func antigravityNativeEndpointFixture(t *testing.T, a *App, endpoint string) {
 	t.Helper()
