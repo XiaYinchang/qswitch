@@ -58,6 +58,10 @@ assert.equal(probeFeedback({class:'unknown',updated:false,source:'endpoint_unkno
 assert(probeFeedback({tools:[{...tool,accounts:[account]}]},'antigravity','').includes(notice));
 assert(!quotaNote({...account,last_probe_source:'http'}).includes(notice));
 assert(!quotaNote({...account,tool:'codex'}).includes(notice));
+const models={...account,last_probe_source:'antigravity_models'};
+assert(accountHTML(models,tool).includes('云端只返回了各模型的用量'));
+assert(!accountHTML(models,tool).includes('已用 0%'));
+assert(quotaNote({...account,last_probe_source:'antigravity_native'}).includes('查询时已核对邮箱'));
 assert(!probeFeedback({class:'unknown',updated:false,source:'http'},'antigravity','endpoint-fixture').includes(notice));
 `)
 }

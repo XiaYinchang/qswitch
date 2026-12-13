@@ -264,6 +264,9 @@ func run(args []string) int {
 			CLIOnly:       has(rest, "--cli-only"),
 		}
 		err = a.Switch(t, rest[1], opts, has(rest, "--kill-cli"))
+		if t == adapter.Antigravity && err == nil {
+			fmt.Println("Antigravity 账号已切换。如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。")
+		}
 		return fail(err)
 	case "apply":
 		var t adapter.Tool

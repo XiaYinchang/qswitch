@@ -1345,6 +1345,10 @@
         return ac.class || "unknown";
       }
       function quotaSourceNote(tool, source) {
+        if (tool === "antigravity" && source === "antigravity_native")
+          return "额度来自本机 Antigravity 客户端，查询时已核对邮箱。";
+        if (tool === "antigravity" && source === "antigravity_models")
+          return "云端只返回了各模型的用量。请在桌面 App 登录此账号后查询分组额度。";
         return tool === "antigravity" && source === "endpoint_unknown"
           ? "无法确认 Antigravity 的额度服务入口；请启动已配置的客户端后刷新。"
           : "";
@@ -2780,7 +2784,7 @@
                   { tool: actionTool(tool), id, kill_cli: true },
                   () =>
                     tool === "antigravity"
-                      ? "Antigravity 本机 App 和 CLI 账号已切换。"
+                      ? "Antigravity 本机 App 和 CLI 账号已切换。如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。"
                       : "账号切换已完成。",
                 ),
             });

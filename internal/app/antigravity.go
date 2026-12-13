@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -121,5 +123,36 @@ func (a *App) probeAntigravityLocked(ctx context.Context, blob adapter.Blob) quo
 		}
 		r, _ = a.HTTP.AntigravityAt(ctx, renewed, "", endpoint)
 	}
+	// A unified login may receive a model list without subscription windows.
+	// Only a live client for this same identity can fill in a complete summary.
+	if r.Source == quota.AntigravityModelsSource {
+		ptr, err := a.State.GetPointer(string(adapter.Antigravity))
+		if err == nil && ptr.StableID == blob.Identity.StableID {
+			clients, err := antigravity.DiscoverManaged(a.UserHome, a.DataDir, a.ListProcs)
+			if err == nil && len(clients) > 0 {
+				return verifiedNativeQuota(ctx, clients[0], blob.Identity.Email, r)
+			}
+		}
+	}
 	return r
+}
+
+func verifiedNativeQuota(ctx context.Context, client antigravity.Endpoint, email string, fallback quota.Result) quota.Result {
+	matches := func() bool {
+		current, err := client.UserEmail(ctx)
+		return err == nil && email != "" && strings.EqualFold(current, email)
+	}
+	if !matches() {
+		return fallback
+	}
+	var body json.RawMessage
+	if err := client.Call(ctx, "RetrieveUserQuotaSummary", map[string]bool{"forceRefresh": true}, &body); err != nil || !matches() {
+		return fallback
+	}
+	result := quota.ParseAntigravityQuota(http.StatusOK, body, 0)
+	if !QuotaResultUpdated(result) {
+		return fallback
+	}
+	result.Source = quota.AntigravityNativeSource
+	return result
 }

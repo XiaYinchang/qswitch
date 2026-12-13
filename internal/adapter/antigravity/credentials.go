@@ -25,6 +25,8 @@ import (
 const (
 	nativeService      = "gemini"
 	nativeAccount      = "antigravity"
+	unifiedAccount     = "antigravity-unified"
+	unifiedMarker      = "antigravity-unified-session"
 	maxCredentialBytes = 64 << 10
 )
 
@@ -49,6 +51,7 @@ type OAuthToken struct {
 type Credential struct {
 	Token        *OAuthToken `json:"token"`
 	AuthMethod   string      `json:"auth_method,omitempty"`
+	Unified      bool        `json:"unified,omitempty"`
 	IDTokenEmail string      `json:"id_token_email,omitempty"`
 	WriterID     string      `json:"writer_id,omitempty"`
 }
@@ -64,6 +67,37 @@ type credentialBackend interface {
 	Read() ([]byte, error)
 	Write([]byte) error
 	Delete() error
+}
+
+type nativeSlot struct {
+	credentialBackend
+	account string
+	files   []string
+}
+
+type unifiedProvider interface {
+	unifiedKeyring() credentialBackend
+}
+
+// Newer macOS clients leave the previous account in the legacy keyring.
+// Once migrated, neither that item nor its fallback files establish a login.
+// Keep the selected backend pinned through write, readback and rollback.
+func readNativeSlot(home string, backend credentialBackend) (nativeSlot, []byte, error) {
+	if provider, ok := backend.(unifiedProvider); ok {
+		slot := nativeSlot{credentialBackend: provider.unifiedKeyring(), account: unifiedAccount}
+		info, statErr := os.Lstat(filepath.Join(home, ".gemini", unifiedMarker))
+		if (statErr == nil && !info.Mode().IsRegular()) || (statErr != nil && !errors.Is(statErr, os.ErrNotExist)) {
+			return slot, nil, errors.New("antigravity: cannot verify native session marker")
+		}
+		raw, err := slot.Read()
+		// A present item is sufficient. The marker also prevents resurrecting
+		// a stale account when the unified item is empty or has been removed.
+		if statErr == nil || !errors.Is(err, ErrCredentialNotFound) {
+			return slot, raw, err
+		}
+	}
+	raw, err := backend.Read()
+	return nativeSlot{backend, nativeAccount, CredentialPaths(home)}, raw, err
 }
 
 // CredentialPaths lists only native locations, never backups or arbitrary profiles.
@@ -111,9 +145,9 @@ func readCredentials(home string, backend credentialBackend) ([]Candidate, error
 		}
 		return nil
 	}
-	raw, err := backend.Read()
+	slot, raw, err := readNativeSlot(home, backend)
 	if err == nil {
-		if err := add("keyring:"+nativeService+"/"+nativeAccount, raw); err != nil {
+		if err := add("keyring:"+nativeService+"/"+slot.account, raw); err != nil {
 			return nil, err
 		}
 	} else if !errors.Is(err, ErrCredentialNotFound) && !errors.Is(err, ErrKeyringUnavailable) {
@@ -121,7 +155,7 @@ func readCredentials(home string, backend credentialBackend) ([]Candidate, error
 	}
 	// Existing fallback files can hold a previously authorized account even
 	// while the keyring is active. Read them as candidates, never as live proof.
-	for _, path := range CredentialPaths(home) {
+	for _, path := range slot.files {
 		raw, err := readCredentialFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -204,11 +238,7 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		return err
 	}
 	fields["writer_id"], _ = json.Marshal("qswitch-" + hex.EncodeToString(id))
-	next, err := json.Marshal(fields)
-	if err != nil {
-		return errors.New("encode Antigravity credential")
-	}
-	previous, keyErr := backend.Read()
+	slot, previous, keyErr := readNativeSlot(home, backend)
 	keyAvailable := !errors.Is(keyErr, ErrKeyringUnavailable)
 	keyExisted := keyErr == nil
 	if keyErr != nil && !errors.Is(keyErr, ErrCredentialNotFound) && !errors.Is(keyErr, ErrKeyringUnavailable) {
@@ -219,12 +249,18 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 			return err
 		}
 	}
+	// The native unified flag belongs to the login that issued the token.
+	// Never relabel a legacy login just because the keyring was migrated.
+	next, err := json.Marshal(fields)
+	if err != nil {
+		return errors.New("encode Antigravity credential")
+	}
 	type snapshot struct {
 		path string
 		raw  []byte
 	}
 	var files []snapshot
-	for _, path := range CredentialPaths(home) {
+	for _, path := range slot.files {
 		old, err := readCredentialFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -248,8 +284,8 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		}
 	}
 	if keyAvailable {
-		check, err := backend.Read()
-		if (keyExisted && (err != nil || !bytes.Equal(check, previous))) || (!keyExisted && !errors.Is(err, ErrCredentialNotFound)) {
+		current, check, err := readNativeSlot(home, backend)
+		if current.account != slot.account || (keyExisted && (err != nil || !bytes.Equal(check, previous))) || (!keyExisted && !errors.Is(err, ErrCredentialNotFound)) {
 			return errors.New("native Antigravity credential changed during switch preparation")
 		}
 	}
@@ -269,14 +305,14 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 			}
 		}
 		if keyWritten {
-			check, err := backend.Read()
+			check, err := slot.Read()
 			if err != nil || !bytes.Equal(check, next) {
 				rollbackErr = errors.Join(rollbackErr, errors.New("native credential changed externally; rollback refused to overwrite it"))
 			} else if keyExisted {
-				if err := backend.Write(previous); err != nil {
+				if err := slot.Write(previous); err != nil {
 					rollbackErr = errors.Join(rollbackErr, errors.New("native credential rollback failed"))
 				}
-			} else if err := backend.Delete(); err != nil {
+			} else if err := slot.Delete(); err != nil {
 				rollbackErr = errors.Join(rollbackErr, errors.New("native credential rollback failed"))
 			}
 		}
@@ -291,9 +327,9 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		}
 	}
 	if keyAvailable {
-		if err := backend.Write(next); err != nil {
+		if err := slot.Write(next); err != nil {
 			// A native command can complete its mutation but fail on readback.
-			check, readErr := backend.Read()
+			check, readErr := slot.Read()
 			if readErr == nil && bytes.Equal(check, next) {
 				keyWritten = true
 				return rollback(fmt.Errorf("write native Antigravity credential: %w", err))
@@ -309,8 +345,8 @@ func writeCredentialTransaction(home string, raw []byte, backend credentialBacke
 		completed++
 	}
 	if keyWritten {
-		check, err := backend.Read()
-		if err != nil || !bytes.Equal(check, next) {
+		current, check, err := readNativeSlot(home, backend)
+		if current.account != slot.account || err != nil || !bytes.Equal(check, next) {
 			return rollback(errors.New("native Antigravity credential readback failed"))
 		}
 	}
@@ -377,7 +413,7 @@ func (c CredentialsClient) Refresh(ctx context.Context, raw []byte) ([]byte, err
 	}
 	config := c.OAuth
 	if config == nil {
-		native, err := loadNativeOAuthConfig(credential.AuthMethod)
+		native, err := loadNativeOAuthConfig(credential)
 		if err != nil {
 			return nil, err
 		}

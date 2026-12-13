@@ -13,9 +13,13 @@ import (
 	"time"
 )
 
-type darwinCredentials struct{}
+type darwinCredentials struct{ account string }
 
-func nativeCredentialBackend() credentialBackend { return darwinCredentials{} }
+func nativeCredentialBackend() credentialBackend { return darwinCredentials{nativeAccount} }
+
+func (darwinCredentials) unifiedKeyring() credentialBackend {
+	return darwinCredentials{unifiedAccount}
+}
 
 func credentialProcessExecutable(pid int) string {
 	if pid <= 0 {
@@ -30,10 +34,10 @@ func credentialProcessExecutable(pid int) string {
 	return strings.TrimSpace(string(out))
 }
 
-func (darwinCredentials) Read() ([]byte, error) {
+func (d darwinCredentials) Read() ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", nativeService, "-a", nativeAccount, "-w")
+	cmd := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", nativeService, "-a", d.account, "-w")
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError
@@ -64,7 +68,7 @@ func (d darwinCredentials) Write(raw []byte) error {
 	// security's interactive input avoids exposing bearer secrets in argv.
 	// This is the same encoding and stdin interface used by native go-keyring.
 	encoded := "go-keyring-base64:" + base64.StdEncoding.EncodeToString(raw)
-	command := fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s\n", nativeService, nativeAccount, encoded)
+	command := fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s\n", nativeService, d.account, encoded)
 	if len(command) > 4096 {
 		return errors.New("native macOS Keychain credential exceeds its command limit")
 	}
@@ -83,10 +87,10 @@ func (d darwinCredentials) Write(raw []byte) error {
 	return nil
 }
 
-func (darwinCredentials) Delete() error {
+func (d darwinCredentials) Delete() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	err := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", nativeService, "-a", nativeAccount).Run()
+	err := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", nativeService, "-a", d.account).Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && ee.ExitCode() == 44 {
 		return nil
