@@ -84,6 +84,34 @@ func TestRPCDiscoverRequiresRecordForActiveNativeBackend(t *testing.T) {
 	}
 }
 
+func TestBackgroundUpdaterIsNotAnInteractiveLogin(t *testing.T) {
+	const update = "/opt/bin/agy --bg-updater --app_data_dir=/example/cli --gemini_dir=/example/data"
+	if nativeRPCProcess(update) {
+		t.Fatal("the native updater cannot provide a session endpoint")
+	}
+	for _, command := range []string{
+		"/opt/bin/agy", "agy --bg-updater", "agy login --no-browser",
+		"agy --bg-updater=false --app_data_dir=/example/cli --gemini_dir=/example/data",
+		"agy --bg-updater --app_data_dir= --gemini_dir=/example/data",
+		"agy --print " + update, update + " --conversation example",
+		"language_server --bg-updater --app_data_dir=/example/cli --gemini_dir=/example/data",
+	} {
+		if !nativeRPCProcess(command) {
+			t.Errorf("unverified session escaped the switch guard: %s", command)
+		}
+	}
+	h := newAdapterHarness(t)
+	h.procs = []adapter.Proc{{PID: 301, Command: update}}
+	blobs, _, err := h.adapter.Capture(h.home)
+	if err != nil || len(blobs) != 1 {
+		t.Fatalf("updater prevented capture: %v", err)
+	}
+	h.procs = append(h.procs, adapter.Proc{PID: 302, Command: "agy --conversation example"})
+	if _, _, err := h.adapter.Capture(h.home); err == nil {
+		t.Fatal("updater hid an unverified session")
+	}
+}
+
 func TestRPCDiscoveryRefusesUntrustedFiles(t *testing.T) {
 	for _, mode := range []string{"public", "symlink", "malformed"} {
 		t.Run(mode, func(t *testing.T) {

@@ -124,24 +124,22 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 }
 
 func nativeRPCProcess(command string) bool {
-	command = strings.TrimSpace(command)
-	if command == "" {
-		return false
-	}
-	var executable string
-	if command[0] == '"' {
-		end := strings.IndexByte(command[1:], '"')
-		if end < 0 {
-			return false
-		}
-		executable = command[1 : 1+end]
-	} else {
-		executable = strings.Fields(command)[0]
-	}
-	executable = strings.ReplaceAll(executable, `\`, "/")
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(executable)), ".exe")
+	name := strings.TrimSuffix(processName(command), ".exe")
 	switch name {
-	case "agy", "language_server", "language_server_macos", "language_server_macos_arm", "language_server_macos_arm64", "language_server_linux_x64", "language_server_linux_arm", "language_server_linux_arm64", "language_server_windows_x64", "language_server_windows_arm64":
+	case "agy":
+		// The updater can outlive its parent and never owns an RPC session.
+		// Match the full helper command so mentioning the flag in a prompt
+		// cannot hide a real CLI session.
+		args, err := cloudEndpointArgs(command)
+		if err == nil && len(args) == 4 && args[1] == "--bg-updater" {
+			app, hasApp := strings.CutPrefix(args[2], "--app_data_dir=")
+			gemini, hasGemini := strings.CutPrefix(args[3], "--gemini_dir=")
+			if hasApp && app != "" && hasGemini && gemini != "" {
+				return false
+			}
+		}
+		return true
+	case "language_server", "language_server_macos", "language_server_macos_arm", "language_server_macos_arm64", "language_server_linux_x64", "language_server_linux_arm", "language_server_linux_arm64", "language_server_windows_x64", "language_server_windows_arm64":
 		return true
 	}
 	return false
