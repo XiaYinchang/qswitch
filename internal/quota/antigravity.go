@@ -114,7 +114,46 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 	if json.Unmarshal(body, &summary) != nil || summary.Groups == nil {
 		return r
 	}
-	r.Authenticated = true
+	return antigravityWindows(summary, now, "http")
+}
+
+// ParseAntigravityUsage uses the structured command only. Its caller must
+// establish the account independently before recording the observation.
+func ParseAntigravityUsage(body []byte) Result {
+	type failure struct{ Error, Errors, Code json.RawMessage }
+	valid := func(f failure) bool { return f.Error == nil && f.Errors == nil && f.Code == nil }
+	var reply struct {
+		failure
+		Status  string
+		Command struct {
+			failure
+			Name string
+			Data struct {
+				failure
+				antigravityQuotaSummary
+			}
+		}
+	}
+	if json.Unmarshal(body, &reply) != nil || reply.Status != "SUCCESS" || reply.Command.Name != "usage" ||
+		!valid(reply.failure) || !valid(reply.Command.failure) || !valid(reply.Command.Data.failure) || reply.Command.Data.Groups == nil {
+		return Result{Class: Unknown}
+	}
+	return antigravityWindows(reply.Command.Data.antigravityQuotaSummary, time.Now(), AntigravityNativeSource)
+}
+
+// agy uses snake_case and id in place of bucketId. Preserve missing
+// fractions, duplicate IDs and group boundaries for the common validator.
+type antigravityUsageBucket struct {
+	ID                string          `json:"id"`
+	Window            string          `json:"window"`
+	RemainingFraction *float64        `json:"remaining_fraction"`
+	RemainingAmount   json.RawMessage `json:"remaining_amount"`
+	Disabled          bool            `json:"disabled"`
+	ResetTime         string          `json:"reset_time"`
+}
+
+func antigravityWindows(summary antigravityQuotaSummary, now time.Time, source string) Result {
+	r := Result{Class: Unknown, Authenticated: true, Source: source}
 
 	// Keep valid windows from this response even if another value is
 	// malformed. A partial response can never authorize a switch.
@@ -126,7 +165,12 @@ func parseAntigravityQuota(status int, body []byte, retryAfter time.Duration, no
 		binding, extra := false, false
 		for _, item := range group.Buckets {
 			var raw antigravityQuotaBucket
-			err := json.Unmarshal(item, &raw)
+			var err error
+			if source == AntigravityNativeSource {
+				err = json.Unmarshal(item, (*antigravityUsageBucket)(&raw))
+			} else {
+				err = json.Unmarshal(item, &raw)
+			}
 			id := antigravityBucketID(raw.ID)
 			modelsOnly = modelsOnly && err == nil && id == "" && raw.ID != "" && raw.Window == "" && raw.RemainingFraction != nil
 			if id == "" {

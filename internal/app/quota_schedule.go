@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"qswitch/internal/adapter"
 	"qswitch/internal/config"
 	"qswitch/internal/state"
 )
@@ -38,6 +39,9 @@ func (a *App) idleQuotaDue(ac state.Account) bool {
 		return false
 	}
 	if ac.HTTPBackoffUntil > 0 { // A failed quota request is ready to retry.
+		return true
+	}
+	if ac.Tool == string(adapter.Antigravity) && ac.LastResetsAt > ac.LastHTTPAt && ac.LastResetsAt <= now {
 		return true
 	}
 	return ac.LastHTTPAt <= 0 || now-ac.LastHTTPAt >= int64(config.IdleQuotaInterval.Seconds())

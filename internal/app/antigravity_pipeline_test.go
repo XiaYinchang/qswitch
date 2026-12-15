@@ -325,3 +325,24 @@ func TestAntigravitySubscriptionDenialAndRecovery(t *testing.T) {
 		t.Fatalf("manual recheck failed: %+v", r)
 	}
 }
+
+func TestAntigravityCandidateRefreshesAtFirstReset(t *testing.T) {
+	a, now := antigravityPipelineFixture(t)
+	body := antigravityPipelineBody(t, now, [4]float64{1, 1, 1, 1}, -1, -1)
+	calls := antigravityPipelineHTTP(t, a, func() []byte { return body })
+	last := now.Add(-15 * time.Second)
+	a.Clock = clock.Fixed{T: last}
+	antigravityRecordObservation(t, a, antigravityPipelineID, quota.Result{Class: quota.OK, Source: "http", ResetsAt: now.Unix()})
+	account, err := a.State.GetAccount("antigravity", antigravityPipelineID)
+	if err != nil || a.idleQuotaDue(account) {
+		t.Fatal("early idle probe", err)
+	}
+	a.Clock = clock.Fixed{T: now}
+	if !a.idleQuotaDue(account) {
+		t.Fatal("reset did not make parked candidate due")
+	}
+	r, err := a.automaticQuotaLocked(context.Background(), adapter.Antigravity, antigravityPipelineID)
+	if err != nil || r.Class != quota.OK || *calls != 1 {
+		t.Fatalf("stale candidate was not queried: %+v %d %v", r, *calls, err)
+	}
+}

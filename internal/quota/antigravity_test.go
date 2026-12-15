@@ -319,3 +319,31 @@ func TestAntigravityRecognizesOnlyExplicitSubscriptionDenial(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityUsageRequiresAllSubscriptionWindows(t *testing.T) {
+	const data = `{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+	{"buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.75},
+	{"id":"gemini-5h","window":"5h","remaining_fraction":1}]},
+	{"buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":0,"reset_time":"2099-01-01T00:00:00Z"},
+	{"id":"3p-5h","window":"5h","remaining_fraction":1,"disabled":true}]}
+	]}}}`
+	r := ParseAntigravityUsage([]byte(data))
+	if r.Source != AntigravityNativeSource || r.Class != OK || r.UsedPct != 25 || len(r.Buckets) != 4 || r.Buckets[2].Class != WindowDisabled || r.Buckets[3].UsedPct != 100 {
+		t.Fatalf("misread subscription: %+v", r)
+	}
+	exhausted := strings.Replace(data, `"remaining_fraction":0.75`, `"remaining_fraction":0,"reset_time":"2099-01-02T00:00:00Z"`, 1)
+	if got := ParseAntigravityUsage([]byte(exhausted)); got.Class != Exhausted || got.ResetsAt != time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC).Unix() {
+		t.Fatal("two exhausted groups did not select the first recovery")
+	}
+	for _, change := range [][2]string{
+		{"SUCCESS", "ERROR"}, {"usage", "other"}, {`"data":`, `"errors":[],"data":`}, {`"groups":`, `"code":403,"groups":`}, {`"command":`, `"error":{},"command":`},
+		{`"remaining_fraction":0,`, ""}, {`"remaining_fraction":0.75`, `"remaining_fraction":0.75,"remaining_amount":4`},
+		{"2099-", "2020-"}, {"gemini-weekly", "3p-weekly"}, {"gemini-weekly", "other"},
+		{`"window":"5h"`, `"window":"weekly"`}, {"0.75", "1.1"},
+	} {
+		got := ParseAntigravityUsage([]byte(strings.Replace(data, change[0], change[1], 1)))
+		if got.Class != Unknown {
+			t.Errorf("untrusted CLI data %s was accepted", change[0])
+		}
+	}
+}

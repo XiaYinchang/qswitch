@@ -356,6 +356,19 @@ func rpcTimestamp(raw json.RawMessage) (time.Time, error) {
 	return time.Unix(seconds, stamp.Nanos), nil
 }
 
+// Process IDs are reusable. A new launch has a different local endpoint.
+type cliSession struct{ pid, port int }
+
+type cliMismatch struct {
+	cause    error
+	sessions []cliSession
+}
+
+func (e *cliMismatch) Unwrap() error { return e.cause }
+func (e *cliMismatch) Error() string {
+	return fmt.Sprintf("antigravity: 运行中的 CLI (PID %d) 仍使用原账号，请退出 agy 后再切换", e.sessions[0].pid)
+}
+
 // SyncEndpoints asks official clients to notice external credential storage
 // changes, then verifies their own active identity. It never injects a prompt.
 func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail string) error {
@@ -374,6 +387,7 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 	// A running CLI can retain its old login even after a successful quota
 	// refresh. Don't trigger desktop hydration (which can rewrite the keychain)
 	// until every CLI has acknowledged the target account.
+	mismatches := make(map[cliSession]int)
 	syncGroup := func(cli bool) bool {
 		allMatch := true
 		for _, endpoint := range endpoints {
@@ -391,7 +405,16 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 				continue
 			}
 			email, err := endpoint.UserEmail(ctx)
-			if err != nil || !strings.EqualFold(strings.TrimSpace(email), expectedEmail) {
+			matches := strings.EqualFold(strings.TrimSpace(email), expectedEmail)
+			if cli && err == nil && strings.TrimSpace(email) != "" {
+				session := cliSession{endpoint.PID, endpoint.HTTPSPort}
+				if matches {
+					delete(mismatches, session)
+				} else {
+					mismatches[session]++
+				}
+			}
+			if err != nil || !matches {
 				allMatch = false
 			}
 		}
@@ -405,6 +428,16 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 		select {
 		case <-ctx.Done():
 			if !cliReady {
+				var stale []cliSession
+				for _, endpoint := range endpoints {
+					session := cliSession{endpoint.PID, endpoint.HTTPSPort}
+					if mismatches[session] >= 2 {
+						stale = append(stale, session)
+					}
+				}
+				if len(stale) > 0 {
+					return &cliMismatch{cause: ctx.Err(), sessions: stale}
+				}
 				return fmt.Errorf("antigravity: 运行中的 CLI 未确认新账号，请退出 agy 后重新切换，再打开 CLI (%w)", ctx.Err())
 			}
 			return fmt.Errorf("antigravity sync: active account was not confirmed: %w", ctx.Err())

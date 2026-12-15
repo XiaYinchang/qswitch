@@ -337,3 +337,17 @@ func TestSyncChecksCLIIdentityBeforeRefreshingDesktop(t *testing.T) {
 		t.Fatalf("matching CLI prevented desktop activation: %v", err)
 	}
 }
+
+func TestRepeatedCLIMismatchIdentifiesOnlyStuckSession(t *testing.T) {
+	e := rpcTestEndpoint(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"userStatus":{"email":"old@example.test"}}`)
+	})
+	e.cli = true
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	err := SyncEndpoints(ctx, []Endpoint{e}, "new@example.test")
+	mismatch, ok := err.(*cliMismatch)
+	if !ok || len(mismatch.sessions) != 1 || mismatch.sessions[0] != (cliSession{e.PID, e.HTTPSPort}) || strings.Contains(err.Error(), "old@example.test") {
+		t.Fatalf("unexpected sync result %v", err)
+	}
+}

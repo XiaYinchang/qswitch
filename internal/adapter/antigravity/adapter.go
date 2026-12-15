@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,8 @@ type Adapter struct {
 	DataDir string
 	List    func() ([]adapter.Proc, error)
 	deps    *adapterDependencies
+	waitMu  sync.Mutex
+	waitFor []cliSession
 }
 
 // Per-instance seams keep orchestration tests on synthetic credentials and
@@ -320,20 +323,44 @@ func (a *Adapter) RestoreWithRollback(home string, blob adapter.Blob, opts adapt
 		return undoErr
 	}
 	if err := d.sync(ctx, endpoints, id.Email); err != nil {
-		return nil, errors.Join(fmt.Errorf("antigravity: clients did not confirm the new account: %w", err), undo())
+		recoveryErr := undo()
+		var mismatch *cliMismatch
+		if recoveryErr == nil && errors.As(err, &mismatch) {
+			// A confirmed rollback left this CLI on its original login.
+			// Rewriting every scheduler tick cannot make it reload.
+			a.waitMu.Lock()
+			a.waitFor = mismatch.sessions
+			a.waitMu.Unlock()
+		}
+		return nil, errors.Join(fmt.Errorf("antigravity: clients did not confirm the new account: %w", err), recoveryErr)
 	}
+	a.waitMu.Lock()
+	a.waitFor = nil
+	a.waitMu.Unlock()
 	return undo, nil
 }
 
 func (a *Adapter) ManualBlockers(home string) (adapter.Holders, error) {
+	return a.blockers(home, false)
+}
+
+func (a *Adapter) blockers(home string, automatic bool) (adapter.Holders, error) {
 	endpoints, uncovered, err := a.nativeClients(home)
 	if err != nil {
 		return adapter.Holders{Manual: uncovered, Why: []string{"Antigravity native control state is unavailable"}}, err
 	}
 	h := adapter.Holders{}
+	a.waitMu.Lock()
+	wait := a.waitFor
+	a.waitMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, endpoint := range endpoints {
+		if automatic && endpoint.cli && slices.Contains(wait, cliSession{endpoint.PID, endpoint.HTTPSPort}) {
+			h.Manual = append(h.Manual, adapter.Proc{PID: endpoint.PID, Command: "agy"})
+			h.AwaitingCLIExit = append(h.AwaitingCLIExit, endpoint.PID)
+			continue
+		}
 		idle, err := endpoint.Idle(ctx, 30*time.Second)
 		if err != nil || !idle {
 			h.Manual = append(h.Manual, adapter.Proc{PID: endpoint.PID, Command: "Antigravity native session"})
@@ -400,9 +427,9 @@ func processName(command string) string {
 	return strings.ToLower(filepath.Base(strings.ReplaceAll(command, `\`, "/")))
 }
 
-func (a *Adapter) AutoBlockers(home string) (adapter.Holders, error) { return a.ManualBlockers(home) }
+func (a *Adapter) AutoBlockers(home string) (adapter.Holders, error) { return a.blockers(home, true) }
 func (a *Adapter) Idle(home string, _ time.Duration) bool {
-	h, err := a.ManualBlockers(home)
+	h, err := a.AutoBlockers(home)
 	return err == nil && !h.ManualBusy()
 }
 func (a *Adapter) KillCLI(home string) error {
