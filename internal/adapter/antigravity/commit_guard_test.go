@@ -63,3 +63,43 @@ func TestRestoreValidAutomaticGuardCommitsOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestCLIWaitOnlyAfterVerifiedRollback(t *testing.T) {
+	for _, mode := range []string{"stale", "transport", "rollback failed"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newAdapterHarness(t)
+			h.nativeClient(t, 101, "old@example.invalid", syntheticIdleActivity)
+			h.procs[0].Command = "/synthetic/agy"
+			h.adapter.deps.sync = func(_ context.Context, endpoints []Endpoint, email string) error {
+				if email == "old@example.invalid" {
+					if mode == "rollback failed" {
+						return errors.New("rollback not confirmed")
+					}
+					return nil
+				}
+				if mode == "transport" {
+					return context.DeadlineExceeded
+				}
+				return &cliMismatch{cause: context.DeadlineExceeded, sessions: []cliSession{{endpoints[0].PID, endpoints[0].HTTPSPort}}}
+			}
+			err := h.adapter.Restore(h.home, h.blob(t, "target"), adapter.RestoreOpts{})
+			if err == nil {
+				t.Fatal("unexpected switch")
+			}
+			hold, err := h.adapter.AutoBlockers(h.home)
+			wait := mode == "stale"
+			if err != nil || (len(hold.AwaitingCLIExit) > 0) != wait || hold.ManualBusy() != wait || h.adapter.Idle(h.home, 0) == wait {
+				t.Fatalf("incorrect CLI wait: %+v %v", hold, err)
+			}
+			h.nativeClient(t, 101, "old@example.invalid", syntheticIdleActivity)
+			h.procs = h.procs[:1]
+			if !h.adapter.Idle(h.home, 0) {
+				t.Fatal("PID reuse blocked a new endpoint")
+			}
+			h.procs = nil
+			if !h.adapter.Idle(h.home, 0) {
+				t.Fatal("stale session outlived its CLI")
+			}
+		})
+	}
+}

@@ -1329,7 +1329,7 @@
       }
       function partialAntigravity(ac) {
         if (ac.tool !== "antigravity" || ac.class !== "unknown" ||
-            ac.last_probe_source !== "http" || !ac.last_probe_at || !ac.buckets?.length)
+            !["http", "antigravity_native"].includes(ac.last_probe_source) || !ac.last_probe_at || !ac.buckets?.length)
           return false;
         return ac.buckets.every((b) => b.observed_at === ac.last_probe_at &&
           (!b.resets_at || b.resets_at > Date.now() / 1000));
@@ -1348,7 +1348,7 @@
         if (tool === "antigravity" && source === "antigravity_native")
           return "额度来自本机 Antigravity 客户端，查询时已核对邮箱。";
         if (tool === "antigravity" && source === "antigravity_models")
-          return "云端只返回了各模型的用量。请在桌面 App 登录此账号后查询分组额度。";
+          return "云端只返回了各模型的用量，本机未能确认分组额度。请检查 agy 是否可用，或在已登录此账号的桌面 App 中刷新。";
         return tool === "antigravity" && source === "endpoint_unknown"
           ? "无法确认 Antigravity 的额度服务入口；请启动已配置的客户端后刷新。"
           : "";
@@ -1488,7 +1488,11 @@
           );
         }
         if (tool.tool === "antigravity") {
-          if (tool.busy)
+          if (tool.unmanaged_cli?.length)
+            parts.push(`无法确认未受管的 agy（PID ${tool.unmanaged_cli.join("、")}）是否空闲。切换前请在启动它的工具中结束该会话。`);
+          if (tool.pending_to && tool.awaiting_cli_exit?.length)
+            parts.push(`CLI（PID ${tool.awaiting_cli_exit.join("、")}）仍使用原账号，已回滚。退出这些会话后将自动重试。`);
+          else if (tool.busy && !tool.unmanaged_cli?.length)
             parts.push("等待桌面 App 和 CLI 会话空闲后，统一切换本机账号。");
           if (tool.pending_to) parts.push("切换前会再次核验两组额度。");
         } else if (tool.tool === "claude") {

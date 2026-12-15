@@ -83,13 +83,15 @@ type Proc struct {
 }
 
 type Holders struct {
-	Manual     []Proc
-	AutoExtra  []Proc // ChatGPT.app / Grok Bot.app
-	ChatGPTApp bool
-	CursorApp  bool
-	GrokBotApp bool
-	DevinApp   bool
-	Why        []string
+	Manual          []Proc
+	AutoExtra       []Proc // ChatGPT.app / Grok Bot.app
+	ChatGPTApp      bool
+	CursorApp       bool
+	GrokBotApp      bool
+	DevinApp        bool
+	AwaitingCLIExit []int
+	UnmanagedCLI    []int
+	Why             []string
 }
 
 func (h Holders) ManualBusy() bool { return len(h.Manual) > 0 }

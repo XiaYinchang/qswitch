@@ -117,20 +117,34 @@ func (a *App) probeAntigravityLocked(ctx context.Context, blob adapter.Blob) quo
 	}
 	r, _ := a.HTTP.AntigravityAt(ctx, token, "", endpoint)
 	if r.Class == quota.Expired {
-		_, renewed, err := a.keepAliveAntigravityLocked(ctx, nb, true)
+		nb, token, err = a.keepAliveAntigravityLocked(ctx, nb, true)
 		if err != nil {
 			return a.refreshFailureResult(adapter.Antigravity, blob.Identity.StableID)
 		}
-		r, _ = a.HTTP.AntigravityAt(ctx, renewed, "", endpoint)
+		r, _ = a.HTTP.AntigravityAt(ctx, token, "", endpoint)
 	}
 	// A unified login may receive a model list without subscription windows.
-	// Only a live client for this same identity can fill in a complete summary.
+	// Prefer the already running client. A parked account must never borrow
+	// the live client's quota, even if it has no windows of its own.
 	if r.Source == quota.AntigravityModelsSource {
 		ptr, err := a.State.GetPointer(string(adapter.Antigravity))
 		if err == nil && ptr.StableID == blob.Identity.StableID {
 			clients, err := antigravity.DiscoverManaged(a.UserHome, a.DataDir, a.ListProcs)
-			if err == nil && len(clients) > 0 {
-				return verifiedNativeQuota(ctx, clients[0], blob.Identity.Email, r)
+			if err == nil {
+				for _, client := range clients {
+					if native := verifiedNativeQuota(ctx, client, blob.Identity.Email, r); QuotaResultUpdated(native) {
+						return native
+					}
+				}
+			}
+		}
+		raw, err := antigravity.CredentialsFromBlob(nb)
+		if err == nil {
+			client := antigravity.CredentialsClient{Client: a.HTTP.Client}
+			if data := client.IsolatedUsage(ctx, a.UserHome, endpoint, nb.Identity, raw); data != nil {
+				if result := quota.ParseAntigravityUsage(data); len(result.Buckets) > 0 {
+					return result
+				}
 			}
 		}
 	}

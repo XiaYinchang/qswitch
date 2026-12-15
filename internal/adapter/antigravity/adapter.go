@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,8 @@ type Adapter struct {
 	DataDir string
 	List    func() ([]adapter.Proc, error)
 	deps    *adapterDependencies
+	waitMu  sync.Mutex
+	waitFor []cliSession
 }
 
 // Per-instance seams keep orchestration tests on synthetic credentials and
@@ -82,8 +85,16 @@ func (a *Adapter) Capture(home string) ([]adapter.Blob, []adapter.Warning, error
 	if err != nil {
 		return nil, nil, err
 	}
+	// A standalone CLI (including an ACP host) is never proof of an active
+	// identity. It must block writes, but need not prevent a verified desktop
+	// from enrolling its own unambiguous login.
 	if len(uncovered) != 0 {
-		return nil, nil, errors.New("antigravity: a running native client has no verifiable control endpoint; for CLI sessions use qswitch run antigravity")
+		desktop := slices.ContainsFunc(endpoints, func(e Endpoint) bool { return !e.cli })
+		for _, p := range uncovered {
+			if !desktop || !isCLI(p) {
+				return nil, nil, errors.New("antigravity: 无法确认运行中的客户端身份，请在会话结束后重试")
+			}
+		}
 	}
 	candidates, err := d.read(home)
 	if err != nil {
@@ -126,6 +137,9 @@ func (a *Adapter) Capture(home string) ([]adapter.Blob, []adapter.Warning, error
 	}
 	if len(blobs) == 0 {
 		return nil, warnings, errors.New("antigravity: no saved login passed identity verification")
+	}
+	if len(uncovered) != 0 && (len(blobs) != 1 || len(warnings) > 0) {
+		return nil, warnings, errors.New("antigravity: 存在未受管的 CLI，且本机登录无法确定为同一个账号，请结束该 CLI 会话后重新收录")
 	}
 	// Fallback files can be old accounts. Prefer the account actually loaded
 	// by a running native client over their directory or file order.
@@ -320,20 +334,44 @@ func (a *Adapter) RestoreWithRollback(home string, blob adapter.Blob, opts adapt
 		return undoErr
 	}
 	if err := d.sync(ctx, endpoints, id.Email); err != nil {
-		return nil, errors.Join(fmt.Errorf("antigravity: clients did not confirm the new account: %w", err), undo())
+		recoveryErr := undo()
+		var mismatch *cliMismatch
+		if recoveryErr == nil && errors.As(err, &mismatch) {
+			// A confirmed rollback left this CLI on its original login.
+			// Rewriting every scheduler tick cannot make it reload.
+			a.waitMu.Lock()
+			a.waitFor = mismatch.sessions
+			a.waitMu.Unlock()
+		}
+		return nil, errors.Join(fmt.Errorf("antigravity: clients did not confirm the new account: %w", err), recoveryErr)
 	}
+	a.waitMu.Lock()
+	a.waitFor = nil
+	a.waitMu.Unlock()
 	return undo, nil
 }
 
 func (a *Adapter) ManualBlockers(home string) (adapter.Holders, error) {
+	return a.blockers(home, false)
+}
+
+func (a *Adapter) blockers(home string, automatic bool) (adapter.Holders, error) {
 	endpoints, uncovered, err := a.nativeClients(home)
 	if err != nil {
 		return adapter.Holders{Manual: uncovered, Why: []string{"Antigravity native control state is unavailable"}}, err
 	}
 	h := adapter.Holders{}
+	a.waitMu.Lock()
+	wait := a.waitFor
+	a.waitMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, endpoint := range endpoints {
+		if automatic && endpoint.cli && slices.Contains(wait, cliSession{endpoint.PID, endpoint.HTTPSPort}) {
+			h.Manual = append(h.Manual, adapter.Proc{PID: endpoint.PID, Command: "agy"})
+			h.AwaitingCLIExit = append(h.AwaitingCLIExit, endpoint.PID)
+			continue
+		}
 		idle, err := endpoint.Idle(ctx, 30*time.Second)
 		if err != nil || !idle {
 			h.Manual = append(h.Manual, adapter.Proc{PID: endpoint.PID, Command: "Antigravity native session"})
@@ -342,7 +380,12 @@ func (a *Adapter) ManualBlockers(home string) (adapter.Holders, error) {
 	}
 	for _, p := range uncovered {
 		h.Manual = append(h.Manual, p)
-		h.Why = append(h.Why, "Antigravity native client has no verifiable control endpoint; for CLI sessions use qswitch run antigravity")
+		if isCLI(p) {
+			h.UnmanagedCLI = append(h.UnmanagedCLI, p.PID)
+			h.Why = append(h.Why, "无法确认未受管的 agy 会话是否空闲，请在启动它的工具中结束会话后再切换")
+		} else {
+			h.Why = append(h.Why, "无法确认 Antigravity 客户端的身份和会话状态")
+		}
 	}
 	return h, nil
 }
@@ -383,6 +426,10 @@ func (a *Adapter) nativeClients(home string) ([]Endpoint, []adapter.Proc, error)
 	return endpoints, uncovered, nil
 }
 
+func isCLI(p adapter.Proc) bool {
+	return strings.TrimSuffix(processName(p.Command), ".exe") == "agy"
+}
+
 func processName(command string) string {
 	command = strings.TrimSpace(command)
 	if command == "" {
@@ -400,9 +447,9 @@ func processName(command string) string {
 	return strings.ToLower(filepath.Base(strings.ReplaceAll(command, `\`, "/")))
 }
 
-func (a *Adapter) AutoBlockers(home string) (adapter.Holders, error) { return a.ManualBlockers(home) }
+func (a *Adapter) AutoBlockers(home string) (adapter.Holders, error) { return a.blockers(home, true) }
 func (a *Adapter) Idle(home string, _ time.Duration) bool {
-	h, err := a.ManualBlockers(home)
+	h, err := a.AutoBlockers(home)
 	return err == nil && !h.ManualBusy()
 }
 func (a *Adapter) KillCLI(home string) error {

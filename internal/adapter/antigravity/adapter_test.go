@@ -483,3 +483,45 @@ func TestAdapterProcessListFailureCannotAuthorizeRestore(t *testing.T) {
 		t.Fatal("unknown process state authorized a write")
 	}
 }
+
+func TestStandaloneCLIOnlyAllowsVerifiedDesktopEnrollment(t *testing.T) {
+	for _, mode := range []string{"acp", "interactive", "different account", "multiple logins", "unverified desktop", "no desktop"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newAdapterHarness(t)
+			email := "old@example.invalid"
+			if mode == "different account" {
+				email = "other@example.invalid"
+			}
+			h.nativeClient(t, 101, email, syntheticIdleActivity)
+			if mode == "no desktop" {
+				h.procs[0].Command = "/synthetic/agy"
+			}
+			if mode == "multiple logins" {
+				putSyntheticCredential(t, CredentialPaths(h.home)[1], syntheticCredential("second"))
+			}
+			command := "/synthetic/agy acp"
+			if mode == "interactive" {
+				command = "agy"
+			}
+			if mode == "unverified desktop" {
+				command = "language_server"
+			}
+			h.procs = append(h.procs, adapter.Proc{PID: 102, Command: command})
+			blobs, _, err := h.adapter.Capture(h.home)
+			if mode == "acp" || mode == "interactive" {
+				if err != nil || len(blobs) != 1 || blobs[0].Identity.Email != email {
+					t.Fatalf("verified desktop login lost: %v", err)
+				}
+				hold, err := h.adapter.AutoBlockers(h.home)
+				if err != nil || len(hold.UnmanagedCLI) != 1 || hold.UnmanagedCLI[0] != 102 || !hold.ManualBusy() {
+					t.Fatalf("standalone CLI hidden: %+v %v", hold, err)
+				}
+			} else if err == nil || len(blobs) > 0 {
+				t.Fatal("ambiguous identity was accepted")
+			}
+			if err := h.adapter.Restore(h.home, h.blob(t, "target"), adapter.RestoreOpts{}); err == nil || h.backend.writes != 0 || h.adapter.Idle(h.home, 0) {
+				t.Fatal("standalone client allowed a switch")
+			}
+		})
+	}
+}

@@ -29,6 +29,7 @@ const partial={...base,class:'unknown',quota_stale:true,last_probe_source:'http'
 html=accountHTML(partial,tool);
 assert(html.includes('已用 73%'));assert(html.includes('部分用量'));assert(!html.includes('历史额度'));assert(html.includes('暂不自动切换'));
 assert(!accountStatus({...partial,buckets:[]}).includes('历史额度'));
+assert(partialAntigravity({...partial,last_probe_source:'antigravity_native'}));
 assert(!partialAntigravity({...partial,last_probe_source:'credentials'}));
 assert(!partialAntigravity({...partial,last_probe_at:partial.last_probe_at+1}));
 assert(!partialAntigravity({...partial,buckets:[{...partial.buckets[0],resets_at:1}]}));
@@ -40,6 +41,10 @@ assert(probeFeedback({class:denied.class,source:"http"},"antigravity","id").incl
 assert(probeFeedback({tools:[{tool:"antigravity",accounts:[base,denied]}]},"antigravity","").includes("1 个账号需要订阅"));
 const note=switchNote({tool:'antigravity',busy:true,pending_to:'synthetic-target',accounts:[]});
 assert(note.includes('等待桌面 App 和 CLI 会话空闲'));assert(note.includes('再次核验两组额度'));assert(!note.includes('重启'));
+const stuck=switchNote({tool:'antigravity',busy:true,pending_to:'synthetic-target',awaiting_cli_exit:[111,222],blocked_by_pid:[111,222,333]});
+const external=switchNote({tool:'antigravity',busy:true,unmanaged_cli:[345]});
+assert(external.includes("未受管") && external.includes("345") && !external.includes("等待桌面"));
+assert(stuck.includes("111、222") && stuck.includes("自动重试") && !stuck.includes("333") && !stuck.includes("等待桌面"));
 assert(loginGuidance(tool).includes('qswitch run antigravity'));
 assert(switchImpact('antigravity').includes('不重启客户端'));assert(!switchImpact('antigravity').includes('无缝'));
 `)

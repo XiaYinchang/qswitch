@@ -11,6 +11,10 @@ func privateDaemonOwner(_ string, info os.FileInfo) bool {
 	if info.Mode().Perm()&0077 != 0 {
 		return false
 	}
+	return ownedByCurrentUser(info)
+}
+
+func ownedByCurrentUser(info os.FileInfo) bool {
 	// Stat_t differs by OS. Unknown ownership representations fail closed.
 	value := reflect.ValueOf(info.Sys())
 	if value.Kind() == reflect.Pointer {

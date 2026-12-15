@@ -1874,13 +1874,18 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 			if exhausted && acc.LastResetsAt > now.Unix() {
 				return quota.Result{Class: quota.Exhausted, UsedPct: acc.LastUsedPct, ResetsAt: acc.LastResetsAt, Source: "cached"}
 			}
-			// An exhausted account whose advertised reset has passed is re-checked
-			// at once; waiting out the interval would idle every session.
-			resetPassed := exhausted && acc.LastResetsAt > 0 && acc.LastResetsAt > acc.LastHTTPAt
+			// Antigravity also expires usable accounts at the first boundary
+			// of either group. Never return a cache entry already rejected by observedQuota.
+			resetPassed := (exhausted || tool == adapter.Antigravity) && acc.LastResetsAt > 0 &&
+				acc.LastResetsAt > acc.LastHTTPAt && acc.LastResetsAt <= now.Unix()
 			if !resetPassed && acc.LastHTTPAt > 0 && now.Unix()-acc.LastHTTPAt < int64(interval.Seconds()) {
 				return quota.Result{Class: quota.Class(acc.LastQuotaClass), UsedPct: acc.LastUsedPct, ResetsAt: acc.LastResetsAt, Source: "cached"}
 			}
 		}
+	}
+	if tool == adapter.Antigravity && ctx.Err() != nil {
+		// A slow earlier query consumed the budget. Leave unattempted accounts intact.
+		return quota.Result{Class: quota.Unknown}
 	}
 	blob, err := a.loadBlob(tool, id)
 	if err != nil {
