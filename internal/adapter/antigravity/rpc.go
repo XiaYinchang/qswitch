@@ -118,7 +118,7 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 		}
 	}
 	if len(active) != 0 && len(endpoints) == 0 {
-		return nil, errors.New("antigravity discovery: active native backend has no verified daemon endpoint; start CLI sessions with qswitch run antigravity")
+		return nil, errors.New("antigravity: 无法确认运行中客户端的身份。请在会话结束后重试，交互式 CLI 可用 qswitch run antigravity 启动")
 	}
 	return endpoints, nil
 }

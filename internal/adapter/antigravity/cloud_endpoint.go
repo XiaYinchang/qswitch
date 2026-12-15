@@ -64,7 +64,7 @@ func CloudCodeEndpoint(home, dataDir string, list func() ([]adapter.Proc, error)
 			// the quota origin nor veto a verified desktop's read-only query.
 			// DiscoverManaged rejects a runtime with no verified client.
 			// Keep explicit endpoint overrides and all switch guards strict.
-			if strings.TrimSuffix(processName(process.Command), ".exe") == "agy" &&
+			if isCLI(process) &&
 				!strings.Contains(process.Command, "cloud_code_endpoint") && !strings.Contains(process.Command, "cloud-code-endpoint") {
 				continue
 			}

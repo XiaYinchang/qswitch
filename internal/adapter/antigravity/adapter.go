@@ -85,8 +85,16 @@ func (a *Adapter) Capture(home string) ([]adapter.Blob, []adapter.Warning, error
 	if err != nil {
 		return nil, nil, err
 	}
+	// A standalone CLI (including an ACP host) is never proof of an active
+	// identity. It must block writes, but need not prevent a verified desktop
+	// from enrolling its own unambiguous login.
 	if len(uncovered) != 0 {
-		return nil, nil, errors.New("antigravity: a running native client has no verifiable control endpoint; for CLI sessions use qswitch run antigravity")
+		desktop := slices.ContainsFunc(endpoints, func(e Endpoint) bool { return !e.cli })
+		for _, p := range uncovered {
+			if !desktop || !isCLI(p) {
+				return nil, nil, errors.New("antigravity: 无法确认运行中的客户端身份，请在会话结束后重试")
+			}
+		}
 	}
 	candidates, err := d.read(home)
 	if err != nil {
@@ -129,6 +137,9 @@ func (a *Adapter) Capture(home string) ([]adapter.Blob, []adapter.Warning, error
 	}
 	if len(blobs) == 0 {
 		return nil, warnings, errors.New("antigravity: no saved login passed identity verification")
+	}
+	if len(uncovered) != 0 && (len(blobs) != 1 || len(warnings) > 0) {
+		return nil, warnings, errors.New("antigravity: 存在未受管的 CLI，且本机登录无法确定为同一个账号，请结束该 CLI 会话后重新收录")
 	}
 	// Fallback files can be old accounts. Prefer the account actually loaded
 	// by a running native client over their directory or file order.
@@ -369,7 +380,12 @@ func (a *Adapter) blockers(home string, automatic bool) (adapter.Holders, error)
 	}
 	for _, p := range uncovered {
 		h.Manual = append(h.Manual, p)
-		h.Why = append(h.Why, "Antigravity native client has no verifiable control endpoint; for CLI sessions use qswitch run antigravity")
+		if isCLI(p) {
+			h.UnmanagedCLI = append(h.UnmanagedCLI, p.PID)
+			h.Why = append(h.Why, "无法确认未受管的 agy 会话是否空闲，请在启动它的工具中结束会话后再切换")
+		} else {
+			h.Why = append(h.Why, "无法确认 Antigravity 客户端的身份和会话状态")
+		}
 	}
 	return h, nil
 }
@@ -408,6 +424,10 @@ func (a *Adapter) nativeClients(home string) ([]Endpoint, []adapter.Proc, error)
 		}
 	}
 	return endpoints, uncovered, nil
+}
+
+func isCLI(p adapter.Proc) bool {
+	return strings.TrimSuffix(processName(p.Command), ".exe") == "agy"
 }
 
 func processName(command string) string {

@@ -42,6 +42,8 @@ assert(probeFeedback({tools:[{tool:"antigravity",accounts:[base,denied]}]},"anti
 const note=switchNote({tool:'antigravity',busy:true,pending_to:'synthetic-target',accounts:[]});
 assert(note.includes('等待桌面 App 和 CLI 会话空闲'));assert(note.includes('再次核验两组额度'));assert(!note.includes('重启'));
 const stuck=switchNote({tool:'antigravity',busy:true,pending_to:'synthetic-target',awaiting_cli_exit:[111,222],blocked_by_pid:[111,222,333]});
+const external=switchNote({tool:'antigravity',busy:true,unmanaged_cli:[345]});
+assert(external.includes("未受管") && external.includes("345") && !external.includes("等待桌面"));
 assert(stuck.includes("111、222") && stuck.includes("自动重试") && !stuck.includes("333") && !stuck.includes("等待桌面"));
 assert(loginGuidance(tool).includes('qswitch run antigravity'));
 assert(switchImpact('antigravity').includes('不重启客户端'));assert(!switchImpact('antigravity').includes('无缝'));

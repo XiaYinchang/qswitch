@@ -1488,9 +1488,11 @@
           );
         }
         if (tool.tool === "antigravity") {
+          if (tool.unmanaged_cli?.length)
+            parts.push(`无法确认未受管的 agy（PID ${tool.unmanaged_cli.join("、")}）是否空闲。切换前请在启动它的工具中结束该会话。`);
           if (tool.pending_to && tool.awaiting_cli_exit?.length)
             parts.push(`CLI（PID ${tool.awaiting_cli_exit.join("、")}）仍使用原账号，已回滚。退出这些会话后将自动重试。`);
-          else if (tool.busy)
+          else if (tool.busy && !tool.unmanaged_cli?.length)
             parts.push("等待桌面 App 和 CLI 会话空闲后，统一切换本机账号。");
           if (tool.pending_to) parts.push("切换前会再次核验两组额度。");
         } else if (tool.tool === "claude") {

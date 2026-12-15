@@ -39,6 +39,7 @@ type ToolView struct {
 	BlockedPIDs     []int                 `json:"blocked_by_pid"`
 	PendingTo       string                `json:"pending_to,omitempty"`
 	AwaitingCLIExit []int                 `json:"awaiting_cli_exit,omitempty"`
+	UnmanagedCLI    []int                 `json:"unmanaged_cli,omitempty"`
 	Managed         []ManagedView         `json:"managed,omitempty"`
 	// ManagedUnavailable means runner state could not be read this time;
 	// blocking PIDs may still be managed sessions.
@@ -144,6 +145,7 @@ func (a *App) Overview() Overview {
 			BlockedPIDs:         holders.ManualPIDs(),
 			PendingTo:           pend.ToID,
 			AwaitingCLIExit:     holders.AwaitingCLIExit,
+			UnmanagedCLI:        holders.UnmanagedCLI,
 			BlockersUnavailable: blockersErr != nil,
 		}
 		if !tv.Auto {

@@ -90,6 +90,7 @@ type Holders struct {
 	GrokBotApp      bool
 	DevinApp        bool
 	AwaitingCLIExit []int
+	UnmanagedCLI    []int
 	Why             []string
 }
 
