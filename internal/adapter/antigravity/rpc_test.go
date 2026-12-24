@@ -351,3 +351,142 @@ func TestRepeatedCLIMismatchIdentifiesOnlyStuckSession(t *testing.T) {
 		t.Fatalf("unexpected sync result %v", err)
 	}
 }
+
+func TestRPCDiscoverHTTPOnlyHubRecord(t *testing.T) {
+	home := t.TempDir()
+	path := writeRPCTestRecord(t, home, "antigravity", "hub_41001.json", 101, 41000)
+	raw, _ := json.Marshal(map[string]any{
+		"pid": 101, "httpsPort": 0, "httpPort": 41001,
+		"lsVersion": "2.43.1", "subclientType": "hub",
+		"csrfToken": "synthetic-csrf-value",
+	})
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	endpoints, err := Discover(home, func() ([]adapter.Proc, error) {
+		return []adapter.Proc{{PID: 101, Command: "/Applications/Antigravity.app/Contents/Resources/bin/language_server --subclient_type hub"}}, nil
+	})
+	if err != nil || len(endpoints) != 1 || endpoints[0].HTTPSPort != 0 {
+		t.Fatalf("HTTP-only hub discovery: endpoints=%v err=%v", endpoints, err)
+	}
+}
+
+func TestRPCCallUsesHTTPPortWhenHTTPSUnavailable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil {
+			t.Error("HTTP-only hub received a TLS request")
+		}
+		if r.URL.Path != "/exa.language_server_pb.LanguageServerService/GetUserStatus" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		if r.Header.Get("X-Codeium-Csrf-Token") != "synthetic-csrf-value" {
+			t.Error("native RPC CSRF header missing")
+		}
+		_, _ = io.WriteString(w, `{"userStatus":{"email":"hub@example.test"}}`)
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := Endpoint{PID: os.Getpid(), CSRF: "synthetic-csrf-value"}
+	raw, _ := json.Marshal(map[string]any{"httpsPort": 0, "httpPort": portNumber})
+	if err := json.Unmarshal(raw, &endpoint); err != nil {
+		t.Fatal(err)
+	}
+	email, err := endpoint.UserEmail(context.Background())
+	if err != nil || email != "hub@example.test" {
+		t.Fatalf("email=%q err=%v", email, err)
+	}
+}
+
+func TestRPCCallRejectsMalformedHTTPSPortInsteadOfFallingBack(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, httpsPort := range []int{-1, 65536} {
+		t.Run(strconv.Itoa(httpsPort), func(t *testing.T) {
+			endpoint := Endpoint{PID: os.Getpid(), CSRF: "synthetic-csrf-value"}
+			raw, _ := json.Marshal(map[string]any{"httpsPort": httpsPort, "httpPort": portNumber})
+			if err := json.Unmarshal(raw, &endpoint); err != nil {
+				t.Fatal(err)
+			}
+			if err := endpoint.Call(context.Background(), "GetAuthStatus", nil, nil); err == nil {
+				t.Fatal("malformed HTTPS port was hidden by the HTTP fallback")
+			}
+		})
+	}
+	if calls.Load() != 0 {
+		t.Fatal("invalid endpoint metadata reached the native RPC service")
+	}
+}
+
+func TestRepeatedCLIMismatchIdentifiesHTTPOnlySession(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/GetUserStatus") {
+			_, _ = io.WriteString(w, `{"userStatus":{"email":"old@example.test"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := Endpoint{PID: 101, CSRF: "synthetic-csrf-value", cli: true}
+	raw, _ := json.Marshal(map[string]any{"httpsPort": 0, "httpPort": portNumber})
+	if err := json.Unmarshal(raw, &endpoint); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	err = SyncEndpoints(ctx, []Endpoint{endpoint}, "new@example.test")
+	mismatch, ok := err.(*cliMismatch)
+	if !ok || len(mismatch.sessions) != 1 || mismatch.sessions[0] != (cliSession{endpoint.PID, portNumber}) {
+		t.Fatalf("HTTP-only session identity was not preserved: %#v", err)
+	}
+}
+
+func TestRPCDiscoverRejectsConflictingProtocols(t *testing.T) {
+	home := t.TempDir()
+	for _, test := range []struct {
+		directory string
+		httpsPort int
+		httpPort  int
+	}{
+		{"antigravity", 41001, 0},
+		{"antigravity-cli", 0, 41001},
+	} {
+		path := writeRPCTestRecord(t, home, test.directory, "hub_41001.json", 101, 41000)
+		raw, _ := json.Marshal(map[string]any{"pid": 101, "httpsPort": test.httpsPort, "httpPort": test.httpPort, "csrfToken": "synthetic-csrf-value"})
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	endpoints, err := Discover(home, func() ([]adapter.Proc, error) {
+		return []adapter.Proc{{PID: 101, Command: "/bin/language_server"}}, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "conflicting daemon metadata") {
+		t.Fatalf("conflicting protocols were merged: endpoints=%v err=%v", endpoints, err)
+	}
+}

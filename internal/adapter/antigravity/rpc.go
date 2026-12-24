@@ -26,14 +26,31 @@ const maxRPCResponseBytes = 8 << 20
 type Endpoint struct {
 	PID               int    `json:"pid"`
 	HTTPSPort         int    `json:"httpsPort"`
+	HTTPPort          int    `json:"httpPort"`
 	CSRF              string `json:"-"`
 	CloudCodeEndpoint string `json:"-"` // Only populated from qswitch's private CLI launch record.
 	cli               bool
 }
 
+func validRPCPort(port int) bool { return port >= 1 && port <= 65535 }
+
+func (e Endpoint) rpcProtocol() (scheme string, port int, ok bool) {
+	if validRPCPort(e.HTTPSPort) {
+		return "https", e.HTTPSPort, true
+	}
+	if e.HTTPSPort != 0 {
+		return "", 0, false
+	}
+	if validRPCPort(e.HTTPPort) {
+		return "http", e.HTTPPort, true
+	}
+	return "", 0, false
+}
+
 // String keeps fmt-based diagnostics from accidentally rendering the CSRF.
 func (e Endpoint) String() string {
-	return fmt.Sprintf("Antigravity endpoint pid=%d port=%d", e.PID, e.HTTPSPort)
+	_, port, _ := e.rpcProtocol()
+	return fmt.Sprintf("Antigravity endpoint pid=%d port=%d", e.PID, port)
 }
 func (e Endpoint) GoString() string { return e.String() }
 
@@ -83,6 +100,7 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 			var record struct {
 				PID               int    `json:"pid"`
 				HTTPSPort         int    `json:"httpsPort"`
+				HTTPPort          int    `json:"httpPort"`
 				CSRF              string `json:"csrfToken"`
 				CloudCodeEndpoint string `json:"cloudCodeEndpoint"`
 			}
@@ -92,7 +110,9 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 			if active[record.PID] == "" {
 				continue
 			} // Old daemon records are not live endpoints.
-			if record.HTTPSPort < 1 || record.HTTPSPort > 65535 || strings.TrimSpace(record.CSRF) == "" {
+			endpoint := Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, HTTPPort: record.HTTPPort, CSRF: record.CSRF, cli: active[record.PID] == "agy"}
+			scheme, port, valid := endpoint.rpcProtocol()
+			if !valid || strings.TrimSpace(record.CSRF) == "" {
 				return nil, errors.New("antigravity discovery: incomplete daemon metadata")
 			}
 			cloudEndpoint := ""
@@ -102,10 +122,11 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 					return nil, errors.New("antigravity discovery: invalid managed CLI quota endpoint")
 				}
 			}
-			key := strconv.Itoa(record.PID) + ":" + strconv.Itoa(record.HTTPSPort)
+			key := strconv.Itoa(record.PID) + ":" + strconv.Itoa(port)
 			if index, found := seen[key]; found {
 				prior := &endpoints[index]
-				if prior.CSRF != record.CSRF || prior.CloudCodeEndpoint != "" && cloudEndpoint != "" && prior.CloudCodeEndpoint != cloudEndpoint {
+				priorScheme, _, _ := prior.rpcProtocol()
+				if priorScheme != scheme || prior.CSRF != record.CSRF || prior.CloudCodeEndpoint != "" && cloudEndpoint != "" && prior.CloudCodeEndpoint != cloudEndpoint {
 					return nil, errors.New("antigravity discovery: conflicting daemon metadata")
 				}
 				if cloudEndpoint != "" {
@@ -114,7 +135,8 @@ func DiscoverManaged(home, dataDir string, list func() ([]adapter.Proc, error)) 
 				continue
 			}
 			seen[key] = len(endpoints)
-			endpoints = append(endpoints, Endpoint{PID: record.PID, HTTPSPort: record.HTTPSPort, CSRF: record.CSRF, CloudCodeEndpoint: cloudEndpoint, cli: active[record.PID] == "agy"})
+			endpoint.CloudCodeEndpoint = cloudEndpoint
+			endpoints = append(endpoints, endpoint)
 		}
 	}
 	if len(active) != 0 && len(endpoints) == 0 {
@@ -180,7 +202,8 @@ func (e Endpoint) Call(ctx context.Context, method string, request, response any
 	if !rpcMethodName(method) {
 		return errors.New("antigravity RPC: invalid method")
 	}
-	if e.HTTPSPort < 1 || e.HTTPSPort > 65535 || strings.TrimSpace(e.CSRF) == "" {
+	scheme, port, valid := e.rpcProtocol()
+	if !valid || strings.TrimSpace(e.CSRF) == "" {
 		return fmt.Errorf("antigravity RPC %s: invalid endpoint", method)
 	}
 	if ctx == nil {
@@ -193,7 +216,7 @@ func (e Endpoint) Call(ctx context.Context, method string, request, response any
 	if err != nil {
 		return fmt.Errorf("antigravity RPC %s: invalid request", method)
 	}
-	address := "https://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(e.HTTPSPort)) + "/exa.language_server_pb.LanguageServerService/" + method
+	address := scheme + "://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) + "/exa.language_server_pb.LanguageServerService/" + method
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(string(body)))
 	if err != nil {
 		return fmt.Errorf("antigravity RPC %s: invalid request", method)
@@ -202,9 +225,11 @@ func (e Endpoint) Call(ctx context.Context, method string, request, response any
 	req.Header.Set("Connect-Protocol-Version", "1")
 	req.Header.Set("X-Codeium-Csrf-Token", e.CSRF)
 	transport := &http.Transport{
-		Proxy:           nil,
-		DialContext:     (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}, // Native daemon uses self-signed TLS on fixed loopback only.
+		Proxy:       nil,
+		DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext,
+	}
+	if scheme == "https" {
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12} // Native daemon uses self-signed TLS on fixed loopback only.
 	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -359,6 +384,11 @@ func rpcTimestamp(raw json.RawMessage) (time.Time, error) {
 // Process IDs are reusable. A new launch has a different local endpoint.
 type cliSession struct{ pid, port int }
 
+func (e Endpoint) session() cliSession {
+	_, port, _ := e.rpcProtocol()
+	return cliSession{e.PID, port}
+}
+
 type cliMismatch struct {
 	cause    error
 	sessions []cliSession
@@ -407,7 +437,7 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 			email, err := endpoint.UserEmail(ctx)
 			matches := strings.EqualFold(strings.TrimSpace(email), expectedEmail)
 			if cli && err == nil && strings.TrimSpace(email) != "" {
-				session := cliSession{endpoint.PID, endpoint.HTTPSPort}
+				session := endpoint.session()
 				if matches {
 					delete(mismatches, session)
 				} else {
@@ -430,7 +460,7 @@ func SyncEndpoints(ctx context.Context, endpoints []Endpoint, expectedEmail stri
 			if !cliReady {
 				var stale []cliSession
 				for _, endpoint := range endpoints {
-					session := cliSession{endpoint.PID, endpoint.HTTPSPort}
+					session := endpoint.session()
 					if mismatches[session] >= 2 {
 						stale = append(stale, session)
 					}

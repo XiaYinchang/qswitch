@@ -367,7 +367,7 @@ func (a *Adapter) blockers(home string, automatic bool) (adapter.Holders, error)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for _, endpoint := range endpoints {
-		if automatic && endpoint.cli && slices.Contains(wait, cliSession{endpoint.PID, endpoint.HTTPSPort}) {
+		if automatic && endpoint.cli && slices.Contains(wait, endpoint.session()) {
 			h.Manual = append(h.Manual, adapter.Proc{PID: endpoint.PID, Command: "agy"})
 			h.AwaitingCLIExit = append(h.AwaitingCLIExit, endpoint.PID)
 			continue
