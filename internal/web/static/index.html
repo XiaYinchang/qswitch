@@ -52,6 +52,7 @@
       .fold[open] > summary::before { transform: rotate(45deg); }
       .fold > summary:hover { color: var(--dk-fg); }
       .fold > .stack { padding: 4px 0 14px; }
+      #toolSettings > .fold { margin-top: -14px; }
       /* kit?: a menu that hangs from its button, and an entry of it that cannot be used now. */
       .menu { position: relative; }
       .menu > summary { list-style: none; }
@@ -73,7 +74,12 @@
       @media (max-width: 960px) { .roomy { display: none; } .accounts { width: 240px; } }
       @media (min-width: 721px) { .phone { display: none; } }
       @media (max-width: 720px) {
-        .label { display: none; }
+        .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        .dk-btn.phone { align-self: flex-start; }
+        /* kit?: a long name is cut in the bar as it is in the sidebar, and a count that
+           nobody waits for is not drawn like one of unread things. */
+        .dk-nav > .dk-nav-item > span:first-of-type { max-width: 100%; }
+        #toolNav > .dk-nav-item > .dk-count { background: var(--dk-line); color: var(--dk-fg2); }
         #viewTitle { max-width: calc(100vw - 250px); }
         .split { display: block; overflow-y: auto; }
         .accounts { width: auto; max-height: 264px; border-right: 0; border-bottom: 1px solid var(--dk-line); }
@@ -123,7 +129,6 @@
             <svg class="icon" aria-hidden="true"><use href="#i-more" /></svg><span>更多</span>
           </button>
         </nav>
-        <div class="dk-nav-title" id="environmentTitle" hidden>环境</div>
         <nav class="dk-nav" id="environmentNav" aria-label="环境" hidden></nav>
         <div class="dk-side-foot">
           <a
@@ -783,10 +788,10 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         if (state.gateway?.id) logout.searchParams.set("expected_instance", state.gateway.id);
         $("logoutForm").action = logout.pathname + logout.search;
         const several = state.environments.length > 1;
-        $("environmentNav").hidden = $("environmentTitle").hidden = $("environmentName").hidden = !several;
+        $("environmentNav").hidden = $("environmentName").hidden = !several;
         patchHTML(
           $("environmentNav"),
-          state.environments.map((env) =>
+          '<div class="dk-nav-title">环境</div>' + state.environments.map((env) =>
             `<a class="dk-nav-item" data-environment="${attr(env.id)}" data-focus="environment:${attr(env.id)}" href="${attr(environmentURL(env))}" ${env.id === state.envID ? 'aria-current="true"' : ""}>${icon("machine")}<span>${attr(env.name || env.id)}</span></a>`,
           ).join(""),
         );
@@ -818,7 +823,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           }
           patchHTML(
             node,
-            `${icon(toolNames[t.tool] ? t.tool : "account")}<span>${attr(toolTitle(t.tool))}</span><span class="dk-count">${(t.accounts || []).length}</span>`,
+            `${icon(toolNames[t.tool] ? t.tool : "account")}<span>${attr(toolTitle(t.tool)).replace("ChatGPT / ", '<span class="label">$&</span>')}</span><span class="dk-count">${(t.accounts || []).length}</span>`,
           );
           placeInBar(node, index);
           node.setAttribute(
@@ -909,7 +914,9 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
             `<details class="menu tight" data-detail="tool-more"><summary class="dk-btn icon" aria-label="更多操作" title="更多操作" data-focus="tool-more">${icon("dots")}</summary><div class="dk-menu">${extra.map(([key, label, act]) => actionButton(tool, key, label, act, "", "dk-menu-item")).join("")}</div></details>` +
             (["codex", "grok"].includes(tool.tool) && capability(tool, "login").available
               ? actionButton(tool, "login", `${icon("plus")}<span class="label">添加账号</span>`, "login", "", "dk-btn primary")
-              : ""),
+              : addableTools().includes(tool)
+                ? `<button class="dk-btn primary" data-act="add-account" data-focus="add-account-here" ${canWrite() ? "" : "disabled"}>${icon("plus")}<span class="label">添加账号</span></button>`
+                : ""),
         );
         patchHTML(
           $("toolNotes"),

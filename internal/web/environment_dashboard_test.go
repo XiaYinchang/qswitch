@@ -116,10 +116,10 @@ func TestDashboardEnvironmentBootstrapURLsAndAuthentication(t *testing.T) {
 func TestDashboardListsEnvironmentsOnlyWhenThereIsAChoice(t *testing.T) {
 	dashboardScript(t, environmentFixtures+`
 renderEnvironmentNav();
-for(const id of ['environmentTitle','environmentNav','environmentName'])assert.equal($(id).hidden,false);
+for(const id of ['environmentNav','environmentName'])assert.equal($(id).hidden,false);
 assert($('environmentNav').innerHTML.includes('Beta'));assert.equal($('environmentName').textContent,'Alpha');
 state.environments=entries.slice(0,1);renderEnvironmentNav();
-for(const id of ['environmentTitle','environmentNav','environmentName'])assert.equal($(id).hidden,true);
+for(const id of ['environmentNav','environmentName'])assert.equal($(id).hidden,true);
 `)
 }
 

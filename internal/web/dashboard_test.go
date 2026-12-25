@@ -230,6 +230,17 @@ assert.deepEqual(show('claude','kimi'),[false,false,false],'an entry that moves 
 `)
 }
 
+func TestDashboardAddAccountIsOfferedForEveryToolThatTakesAccounts(t *testing.T) {
+	dashboardScript(t, `
+state.instance={id:'fixture-a',name:'Fixture',managed_tools:['codex','antigravity','cursor','grokbot']};state.trustedID='fixture-a';state.online=true;
+const accounts=[{stable_id:'one'}],login={login:{available:true}};
+state.overview={tools:[{tool:'codex',accounts,capabilities:login},{tool:'antigravity',accounts},{tool:'grokbot',derived_from:'cursor',accounts},{tool:'claude',accounts}]};
+const main=(view)=>{state.view=view;render();return ($('toolActions').innerHTML.match(/<button class="dk-btn primary" data-act="([^"]+)"/)||[])[1]};
+assert.equal(main('codex'),'login');assert.equal(main('antigravity'),'add-account');
+assert.equal(main('grokbot'),undefined,'accounts of a derived tool are kept elsewhere');assert.equal(main('claude'),undefined,'not managed by this instance');
+`)
+}
+
 func TestDashboardUnifiedAddPickerStaysWithinScope(t *testing.T) {
 	dashboardScript(t, `
 state.instance={id:'fixture-a',name:'Fixture',managed_tools:['antigravity','codex']};state.trustedID='fixture-a';state.online=true;
