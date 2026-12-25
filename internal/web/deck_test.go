@@ -169,6 +169,19 @@ func TestDeckSignInReturnsToThePage(t *testing.T) {
 	}
 }
 
+func TestLoginPageOffersDeckFirstAndKeepsARefusedLoginInView(t *testing.T) {
+	_, s, _ := deckPortal(t)
+	h := s.Handler()
+	page := do(h, proxied(http.MethodGet, "/login")).Body.String()
+	if !strings.Contains(page, `<a class="dk-btn primary" href="/qswitch/deck/signin`) || !strings.Contains(page, "<details><summary>") || strings.Count(page, "primary") != 1 {
+		t.Fatal("Deck is not the main way in")
+	}
+	refused := do(h, loginForm(testUser, "wrong"))
+	if refused.Code != http.StatusUnauthorized || !strings.Contains(refused.Body.String(), "<details open><summary>") || !strings.Contains(refused.Body.String(), `id="loginError"`) {
+		t.Fatalf("a refused login is out of view: %d", refused.Code)
+	}
+}
+
 func TestDeckSessionCountsOnlyAtItsAddressAndWithAPageLogin(t *testing.T) {
 	a, s, hub := deckPortal(t)
 	h := s.Handler()

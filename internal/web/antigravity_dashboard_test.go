@@ -17,9 +17,9 @@ for(let missing=0;missing<4;missing++){
 }
 
 html=bucketHTML({...base,class:'unknown',buckets:[]});
-assert.equal((html.match(/class="bar empty"/g)||[]).length,4);assert(!html.includes('已用 0%'));
+assert.equal((html.match(/class="dk-meter unknown"/g)||[]).length,4);assert(!html.includes('已用 0%'));
 html=accountHTML({...base,quota_stale:true,last_probe_class:'unknown',last_quota_at:1790000000,last_probe_at:1790003600},tool);
-assert(html.includes('显示历史用量'));assert(html.includes('已用 40%'));assert(!accountStatus({...base,quota_stale:true}).includes('pill ok'));
+assert(html.includes('显示历史用量'));assert(html.includes('已用 40%'));assert(!accountStatus({...base,quota_stale:true}).includes('dk-badge ok'));
 assert.equal(usedText(99.99,'antigravity'),'已用 99%');
 const inactive={...base,buckets:[...base.buckets.slice(0,2),{id:ids[2],class:'disabled'},{id:ids[3],used_pct:100}]};
 html=accountHTML(inactive,tool);
