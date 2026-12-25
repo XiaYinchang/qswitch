@@ -16,6 +16,7 @@
       .skip:focus { top: 8px; }
       .stack { display: flex; flex-direction: column; gap: 14px; }
       .stack > :empty { display: none; }
+      .stack > .dk-btn:not(.large) { align-self: flex-start; }
       .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
       .instance { padding: 6px 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
       code { overflow-wrap: anywhere; }
@@ -52,13 +53,14 @@
       .fold[open] > summary::before { transform: rotate(45deg); }
       .fold > summary:hover { color: var(--dk-fg); }
       .fold > .stack { padding: 4px 0 14px; }
-      #toolSettings > .fold { margin-top: -14px; }
-      /* kit?: a menu that hangs from its button, and an entry of it that cannot be used now. */
+      #toolSettings > .fold, .fold + p { margin-top: -14px; }
+      /* kit?: a menu that hangs from its button, and an entry of it, or of the
+         navigation, that cannot be used now. */
       .menu { position: relative; }
       .menu > summary { list-style: none; }
       .menu > summary::-webkit-details-marker { display: none; }
       .menu > .dk-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; }
-      .dk-menu-item:disabled { opacity: .5; pointer-events: none; }
+      .dk-menu-item:disabled, .dk-nav-item:disabled { opacity: .5; pointer-events: none; }
       /* kit?: the second line of a row in full, where it explains a setting. */
       .dk-row-main > .whole { white-space: normal; overflow-wrap: anywhere; }
 
@@ -75,7 +77,6 @@
       @media (min-width: 721px) { .phone { display: none; } }
       @media (max-width: 720px) {
         .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-        .dk-btn.phone { align-self: flex-start; }
         /* kit?: a long name is cut in the bar as it is in the sidebar, and a count that
            nobody waits for is not drawn like one of unread things. */
         .dk-nav > .dk-nav-item > span:first-of-type { max-width: 100%; }
@@ -775,7 +776,9 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         }
         show(state.fatal ? "实例不匹配" : state.online ? "已连接" : state.connecting ? "连接中" : "连接中断");
         el.title = state.lastRead ? "最近更新 " + fmtTime(state.lastRead) : "";
-        setNotice($("globalNotice"), state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), "danger");
+        // Without any state the page itself says why.
+        const told = !state.overview && state.view !== "environments";
+        setNotice($("globalNotice"), told ? "" : state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), "danger");
       }
       function environmentURL(env) {
         const url = new URL(location.href);
@@ -879,7 +882,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
             !state.online
               ? state.connecting && !state.controlPlane && !state.fatal
                 ? '<div class="dk-empty"><span class="dk-spin"></span><span>正在读取状态</span></div>'
-                : `<div class="dk-empty"><strong>${state.controlPlane && !state.fatal ? "等待节点上报" : "环境不可用"}</strong><span>${attr(state.fatal || state.connectionError || "请刷新状态重试。")}</span>${refresh}</div>`
+                : `<div class="dk-empty" role="alert"><strong>${state.controlPlane && !state.fatal ? "等待节点上报" : "环境不可用"}</strong><span>${attr(state.fatal || state.connectionError || "请刷新状态重试。")}</span>${refresh}</div>`
               : `<div class="dk-empty"><strong>尚未添加账号</strong>${addableTools().length ? `<span>添加此环境的账号后，工具会显示在这里。</span><button class="dk-btn primary" data-act="add-account" data-focus="empty-add-account" ${!canWrite() ? "disabled" : ""}>${icon("plus")}添加账号</button>` : "<span>当前实例没有可添加账号的工具。</span>"}</div>`,
           );
           ui.tool = "";
@@ -1006,7 +1009,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         const cap = capability(tool, "auto_switch");
         patchHTML(
           $("toolSettings"),
-          `<details class="fold" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="stack"><div class="dk-card dk-row"><span class="dk-row-main"><strong>自动切换</strong><small class="whole">${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</small></span><label class="dk-check"><span class="dk-small dk-fg2">${tool.enabled ? "已启用" : "已停用"}</span><input type="checkbox" class="dk-switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${tool.enabled ? "checked" : ""} ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}></label></div>${!["codex", "grok"].includes(tool.tool) ? loginGuidance(tool) : ""}<div><button class="dk-btn" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div id="diagnostics" hidden></div></div></details>`,
+          `<details class="fold" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="stack"><div class="dk-card"><div class="dk-row"><span class="dk-row-main"><strong>自动切换</strong><small class="whole">${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</small></span><label class="dk-check"><span class="dk-small dk-fg2">${tool.enabled ? "已启用" : "已停用"}</span><input type="checkbox" class="dk-switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${tool.enabled ? "checked" : ""} ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}></label></div></div>${!["codex", "grok"].includes(tool.tool) ? loginGuidance(tool) : ""}<div><button class="dk-btn" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div id="diagnostics" hidden></div></div></details>`,
         );
       }
       function probeFeedback(result, tool, id) {

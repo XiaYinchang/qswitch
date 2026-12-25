@@ -123,6 +123,14 @@ for(const id of ['environmentNav','environmentName'])assert.equal($(id).hidden,t
 `)
 }
 
+func TestDashboardSaysOnceWhyAnInstanceIsUnavailable(t *testing.T) {
+	dashboardScript(t, environmentFixtures+`
+disconnect('服务暂时不可用');
+assert($('root').innerHTML.includes('role="alert"'));assert($('root').innerHTML.includes('服务暂时不可用'));assert.equal($('globalNotice').hidden,true);
+state.view='environments';render();assert.equal($('globalNotice').hidden,false);assert($('globalNotice').textContent.includes('服务暂时不可用'));
+`)
+}
+
 func TestDashboardDirectEnvironmentAndInvalidCatalog(t *testing.T) {
 	dashboardScript(t, environmentFixtures+`
 (async()=>{
