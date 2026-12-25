@@ -76,7 +76,7 @@ Linux 使用原生 Secret Service，官方文件回退仅在原生存储不可�
 
 ## Claude Code 多账号自动切换：使用方法
 
-适用于 Linux 服务器（如 novix）上用 tmux 或 Rex 终端长期运行的 Claude Code 会话：当前号额度用完时，qswitch 自动切到有余量的号，并让被中断的会话接着干活。
+适用于 Linux 服务器上用 tmux 或 Rex 终端长期运行的 Claude Code 会话：当前号额度用完时，qswitch 自动切到有余量的号，并让被中断的会话接着干活。
 
 ### 一次性准备
 
@@ -155,7 +155,7 @@ qswitch run claude --resume-continuation=continue --dangerously-skip-permissions
 
   **终端输入**：Claude Code 2.1.311 的 `auth login` 在 TTY 输入下会关闭回显，但其按行读取器不显示输入字符；这与普通 `claude` 登录 TUI 不同。qswitch 保留终端正常回显，通过系统 `cat` 子进程把输入送至官方登录程序的 stdin 管道，官方 OAuth、浏览器回调与换票流程保持由 Claude Code 执行。登录结束或取消时一并结束输入转发进程，不在后台等待用户敲回车。
 
-  **macOS 限制**：原生 Keychain 登录暂不支持直接管理；已有受支持文件凭据布局时保留文件模式。页面按实际能力显示原因。新账号推荐在 Linux 服务器（如 novix）使用隔离授权入口。
+  **macOS 限制**：原生 Keychain 登录暂不支持直接管理；已有受支持文件凭据布局时保留文件模式。页面按实际能力显示原因。新账号推荐在 Linux 服务器使用隔离授权入口。
 
   **tmux / Rex 无人值守续接（Claude Code 2.1.312+）**：在 tmux 窗格或 Rex 终端的项目目录里通过 `qswitch run claude` 启动，启用 `qswitch enable-auto --tool claude`，并保持 `qswitchd` 运行。使用默认 OAuth 配置与同一个 qswitch 数据目录；不接受 API key、云厂商、独立凭据目录、无持久化或会绕过受管插件的启动选项。只有 `qswitch run claude` 受管会话参与切号协调；普通 `claude` 进程不阻断切换。准备切号、确认退出和重启前，runner 都向 tmux 或 Rex 服务器核实自己仍在启动时的窗格或终端里：该终端的进程是 runner 的上级进程，且 runner 读的就是这个终端。核实不了的会话不参与切号。在 Rex 终端里开的 tmux 按 tmux 窗格核实。
 
@@ -228,9 +228,9 @@ qswitch doctor [--tool ...]
 qswitch serve [--addr 127.0.0.1:7432]
 qswitch web set-password <用户名> [--stdin]     # 页面登录密码，见「页面登录」
 
-scripts/deploy.sh --release <tag> --dry-run           # 核对发布包、实例状态和切号任务
-scripts/deploy.sh --release <tag>                     # 按 deploy/hosts.tsv 部署三台实例
-scripts/deploy.sh --release <tag> --check             # 只读核对版本和管理范围
+scripts/deploy.sh --release <tag> --hosts <清单> --dry-run   # 核对发布包、实例状态和切号任务
+scripts/deploy.sh --release <tag> --hosts <清单>             # 部署清单里的全部实例，末尾加名称则只部署指定的
+scripts/deploy.sh --release <tag> --hosts <清单> --check     # 只读核对版本和管理范围
 ```
 
 本机页面默认 `http://127.0.0.1:7432`（只绑 loopback）。`qswitchd` 起来后也能开；这时再跑 `qswitch serve` 会打印现成地址然后退出，不会跟 daemon 抢端口。用来看余量、收录当前登录、ChatGPT / Grok Device Code 加号、删除仓库里的号。页面上不会出现 token。
@@ -247,29 +247,23 @@ scripts/deploy.sh --release <tag> --check             # 只读核对版本和管
 
 ### 多环境与 Deck
 
-Deck 使用一个 `/qswitch/` 页面和一次网页登录，通过顶部环境 Tab 切换 novix、Mac mini、MacBook。账号操作仍由对应主机执行，供应商凭据留在本机，同账号的多机观测不合并计算额度。地址的 `env` 参数保存所选环境，工具使用页面锚点；刷新和前进后退恢复原选择，未知环境不会自动落到另一台机器。
+Deck 使用一个 `/qswitch/` 页面和一次网页登录，通过顶部环境 Tab 切换各台主机。其中一台兼作控制面，负责统一登录和状态收集。账号操作仍由对应主机执行，供应商凭据留在本机，同账号的多机观测不合并计算额度。地址的 `env` 参数保存所选环境，工具使用页面锚点；刷新和前进后退恢复原选择，未知环境不会自动落到另一台机器。
 
-| 环境 | 入口 | daemon 管理范围 |
-|---|---|---|
-| novix | qswitch → novix | 全部适配器 |
-| Mac mini | qswitch → Mac mini | 全部适配器 |
-| MacBook | qswitch → MacBook | Antigravity |
-
-`qswitchd --tool <tool>` 固定该 daemon 的范围：工作线程、总览和全部 Web 操作一致，范围之外的操作直接拒绝。CLI 的单次命令仍可按明确的 `--tool` 在本机独立运行；非法或缺值的工具参数会在打开账号存储前报错。
+`qswitchd` 默认管理全部适配器；`qswitchd --tool <tool>` 固定该 daemon 的范围：工作线程、总览和全部 Web 操作一致，范围之外的操作直接拒绝。CLI 的单次命令仍可按明确的 `--tool` 在本机独立运行；非法或缺值的工具参数会在打开账号存储前报错。
 
 实例 ID 首次启动随机生成并持久保存在数据目录；已有 ID 损坏时拒绝启动，不静默生成新身份。显示名称来自 `[instance].name`，缺省使用主机名。环境目录由部署维护，只保存名称与实例 ID；页面的“环境管理”展示已配置环境和当前实例信息，不提供任意目标地址编辑。直接打开各机器的 loopback 页面时只管理本机。
 
-各节点每 15 秒主动采集状态并上报到 novix 控制面。控制面按实例持久保存最新快照，页面首屏和自动刷新只读取控制面的 `api/environments`，Tab 切换使用已收到的数据。节点超过 60 秒没有新状态时保留历史账号和额度并标记过期，暂停账号操作；尚未收到报告时显示等待上报。页面休眠后也会重新核对快照有效期。在账号页点击“刷新状态”会查询当前工具已收录账号的供应商额度，再上报并等待控制面确认；环境管理页只刷新节点状态。“查询用量”完成后也立即上报，页面读取已确认的新快照。查询失败或遇到供应商限流时明确提示未更新，状态上报时间与用量查询时间分别展示；定时上报仍使用已有额度记录。
+各节点每 15 秒主动采集状态并上报到控制面。控制面按实例持久保存最新快照，页面首屏和自动刷新只读取控制面的 `api/environments`，Tab 切换使用已收到的数据。节点超过 60 秒没有新状态时保留历史账号和额度并标记过期，暂停账号操作；尚未收到报告时显示等待上报。页面休眠后也会重新核对快照有效期。在账号页点击“刷新状态”会查询当前工具已收录账号的供应商额度，再上报并等待控制面确认；环境管理页只刷新节点状态。“查询用量”完成后也立即上报，页面读取已确认的新快照。查询失败或遇到供应商限流时明确提示未更新，状态上报时间与用量查询时间分别展示；定时上报仍使用已有额度记录。
 
-统一入口由 lisa-hk 的 nginx 终止 TLS。账号操作与主动刷新复用各主机独立密钥的反向 SSH 隧道；服务器只允许对应 key 监听自己的端口：novix 7432、Mini 7433、Book 7434。`/qswitch/api/instances/<实例ID>/` 固定映射到对应端口，不能传入任意 URL、主机或端口。Mac 的 launchd 和 novix 的 systemd 在连接断开后重连；单台设备离线不阻塞其他环境的状态展示。模板在 `contrib/deck/`，实际 nginx 合成验证运行 `python3 scripts/nginx_gateway_test.py`（需要 nginx 或 Linux Docker）。
+统一入口由网关主机的 nginx 终止 TLS。账号操作与主动刷新复用各主机独立密钥的反向 SSH 隧道；网关为每个实例分配一个回环端口，只允许对应 key 监听自己的端口。`/qswitch/api/instances/<实例ID>/` 固定映射到对应端口，不能传入任意 URL、主机或端口。macOS 的 launchd 和 Linux 的 systemd 在连接断开后重连；单台设备离线不阻塞其他环境的状态展示。模板在 `contrib/deck/`，隧道和 sshd 模板里的网关地址、SSH 端口、隧道账号和回环端口都是占位符，渲染后的文件不提交到本仓库。实际 nginx 合成验证运行 `python3 scripts/nginx_gateway_test.py`（需要 nginx 或 Linux Docker）。
 
-网页登录沿用 novix 的管理账号。每次环境请求先由 nginx 的内部认证请求向 novix 校验统一 Cookie 或入口 Bearer；目标服务使用各自独立的服务端 token，不接收浏览器 Cookie 或入口 Bearer。这些 token 只存在目标配置与代理的私有文件中，不进页面、环境目录或仓库。novix 认证服务不可达时，统一入口停止所有远程操作。
+网页登录沿用控制面的管理账号。每次环境请求先由 nginx 的内部认证请求向控制面校验统一 Cookie 或入口 Bearer；目标服务使用各自独立的服务端 token，不接收浏览器 Cookie 或入口 Bearer。这些 token 只存在目标配置与代理的私有文件中，不进页面、环境目录或仓库。控制面认证服务不可达时，统一入口停止所有远程操作。
 
-代理传递可信的 `X-Forwarded-Host / -Proto / -Prefix / -For`，保留 Origin 和浏览器给出的目标 `X-Qswitch-Instance`。所有环境请求（包括健康查询）都必须携带与路径一致的实例 ID，目标服务再核对自身 ID；接错隧道、未知实例或范围之外的操作均拒绝。代理不重放失败的写请求。切 Tab 后旧请求仍归原环境，晚到结果不能覆盖新环境；已经提交的操作不因换 Tab 被视作取消。退出统一登录后，各环境请求都需重新认证。原独立 Mini、Book 页面路径退役。
+代理传递可信的 `X-Forwarded-Host / -Proto / -Prefix / -For`，保留 Origin 和浏览器给出的目标 `X-Qswitch-Instance`。所有环境请求（包括健康查询）都必须携带与路径一致的实例 ID，目标服务再核对自身 ID；接错隧道、未知实例或范围之外的操作均拒绝。代理不重放失败的写请求。切 Tab 后旧请求仍归原环境，晚到结果不能覆盖新环境；已经提交的操作不因换 Tab 被视作取消。退出统一登录后，各环境请求都需重新认证。原各实例的独立页面路径退役。
 
 部署统一入口时，把主片段和三个共享片段装入 `/etc/nginx/qswitch-gateway/`，根据实测实例 ID 与端口渲染 `instances.conf`。目标 token 单独放入 `secrets/<环境名>.conf`，内容仅为该目标的 Authorization 配置；私有目录权限 0700、文件 0600，不使用会展开密钥的 `nginx -T`。先更新各主机程序和入口 `environments.json`（仅 `id`、`name`），再用候选 nginx 配置执行 `nginx -t`，最后一次 reload 启用新路由并退役旧路径。统一入口的 shell 代理固定设置 `X-Qswitch-Portal: 1`；只有来自 loopback 可信代理的此标志才启用目录路由。普通代理、升级过渡期及本机直连均返回单机目录，不会提前请求尚未启用的路由。
 
-节点的 `config.toml` 增加 `[reporting]`，其中 `url` 为控制面入口（例如 `https://deck.xiayinchang.top/qswitch/`），`token` 为该节点独立随机生成的至少 32 字符凭据。控制面数据目录的 `reporting-tokens.json` 保存 `{实例ID: 专用上报凭据}`，文件权限必须为 0600。上报凭据只允许 `POST /api/reports/<自身实例ID>`，不得复用网页登录或管理 token；报告不包含供应商凭据。节点地址必须使用 HTTPS，本机回环地址允许 HTTP。接收方拒绝过旧、乱序、身份不符的报告，原子保存到 `reports/<实例ID>.json`；重启后继续展示，格式损坏的缓存可由下一次有效上报恢复。控制面不可用时节点下个周期重新采集并重试，不重放旧报告。实际双进程验证在 Linux 运行 `python3 scripts/reporting_smoke_test.py --binary <qswitchd>`，覆盖定时上报、主动刷新、节点离线和控制面重启。
+节点的 `config.toml` 增加 `[reporting]`，其中 `url` 为控制面入口（例如 `https://deck.example.com/qswitch/`），`token` 为该节点独立随机生成的至少 32 字符凭据。控制面数据目录的 `reporting-tokens.json` 保存 `{实例ID: 专用上报凭据}`，文件权限必须为 0600。上报凭据只允许 `POST /api/reports/<自身实例ID>`，不得复用网页登录或管理 token；报告不包含供应商凭据。节点地址必须使用 HTTPS，本机回环地址允许 HTTP。接收方拒绝过旧、乱序、身份不符的报告，原子保存到 `reports/<实例ID>.json`；重启后继续展示，格式损坏的缓存可由下一次有效上报恢复。控制面不可用时节点下个周期重新采集并重试，不重放旧报告。实际双进程验证在 Linux 运行 `python3 scripts/reporting_smoke_test.py --binary <qswitchd>`，覆盖定时上报、主动刷新、节点离线和控制面重启。
 
 公网暴露：`[web] addr` 设为非 loopback 地址时必须先设密码或 `[web] token`，否则拒绝启动；这时所有请求都要登录或 Bearer，Origin 同源校验照常生效。明文 HTTP 下密码会经过链路，只应放在 TLS 反向代理之后。
 
@@ -282,7 +276,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.qswitch.plist
 
 launchd 样例见 `contrib/launchd/`（占位符，须用 `qswitch init` 生成带本机路径的 plist）。默认 `KeepAlive=false`，先确认 Keychain 无弹窗。
 
-日常升级使用显式发布标签和 `deploy/hosts.tsv` 清单。先执行 `scripts/deploy.sh --release <tag> --dry-run`，再执行同样命令去掉 `--dry-run`。脚本从 GitHub Release 下载平台制品并校验 SHA-256，停止 daemon 后再次确认没有待切任务，原子替换两个程序并重启；校验实例 ID、版本、管理范围和总览，稳态通过后删除回滚文件，写入本机 `deployment.json`。失败会恢复原程序；回滚也失败时保留恢复文件并明确报错。macOS 当前会话无法加载服务时，脚本先确认服务是否已加载，再尝试用 `sudo -n launchctl asuser` 进入所属用户的图形会话启动；此恢复路径需要非交互 sudo 权限，失败时不会等待输入密码或报告成功。安装不改账号或自动切换设置，也不需要先登录供应商账号。已有受管 Claude runner 沿用空闲自升级机制，不强制结束正在工作的会话。
+日常升级使用显式发布标签和主机清单。清单格式见 `deploy/hosts.example.tsv`，真实清单放在仓库外，用 `--hosts` 指定，不提供默认值。先执行 `scripts/deploy.sh --release <tag> --hosts <清单> --dry-run`，再执行同样命令去掉 `--dry-run`。脚本从 GitHub Release 下载平台制品并校验 SHA-256，停止 daemon 后再次确认没有待切任务，原子替换两个程序并重启；校验实例 ID、版本、管理范围和总览，稳态通过后删除回滚文件，写入本机 `deployment.json`。失败会恢复原程序；回滚也失败时保留恢复文件并明确报错。macOS 当前会话无法加载服务时，脚本先确认服务是否已加载，再尝试用 `sudo -n launchctl asuser` 进入所属用户的图形会话启动；此恢复路径需要非交互 sudo 权限，失败时不会等待输入密码或报告成功。安装不改账号或自动切换设置，也不需要先登录供应商账号。已有受管 Claude runner 沿用空闲自升级机制，不强制结束正在工作的会话。
 
 构建和测试在 devbox 或 CI 执行；Mac 只安装已校验制品。发布包覆盖 macOS Intel/Apple Silicon、Linux x64/ARM64、Windows x64；各工具可用能力仍以当前平台后端返回的 capability 为准。
 

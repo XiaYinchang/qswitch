@@ -255,6 +255,56 @@ class DeploymentTransactionTest(unittest.TestCase):
         self.exercise("checksum")
 
 
+class HostListTest(unittest.TestCase):
+    """Run the real script up to its first host command, which a stub records."""
+
+    HOSTS = "# comment\n\nalpha local linux amd64 - - all\nbeta local darwin arm64 - - antigravity"
+
+    def deploy(self, *args, hosts=None):
+        with tempfile.TemporaryDirectory(prefix="qswitch-host-list-test-") as temporary:
+            root = Path(temporary)
+            # Check mode reaches a "local" host only through this python3 stub.
+            stub = root / "bin/python3"
+            stub.parent.mkdir()
+            stub.write_text('#!/bin/sh\ncat >/dev/null\necho "$@" >> "$STUB_LOG"\n')
+            stub.chmod(0o755)
+            log = root / "calls"
+            log.touch()
+            if hosts is not None:
+                (root / "hosts.tsv").write_text(hosts)
+            result = subprocess.run(
+                ["bash", str(Path(__file__).with_name("deploy.sh").resolve()), "--release", NEW, "--check", *args],
+                cwd=root, capture_output=True, text=True,
+                env={**os.environ, "PATH": f"{stub.parent}:{os.environ['PATH']}", "HOME": temporary, "STUB_LOG": str(log)},
+            )
+            return result, log.read_text().splitlines()
+
+    def test_every_host_of_the_given_list_is_used(self):
+        # HOSTS has no final newline: its last host must not be skipped.
+        result, calls = self.deploy("--hosts", "hosts.tsv", hosts=self.HOSTS)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, [f"- {NEW} check all", f"- {NEW} check antigravity"])
+
+    def test_named_host_selects_one_entry(self):
+        result, calls = self.deploy("--hosts", "hosts.tsv", "beta", hosts=self.HOSTS)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, [f"- {NEW} check antigravity"])
+
+    def test_unusable_lists_stop_before_any_host(self):
+        cases = {
+            "a host list is required": ([], self.HOSTS),
+            "cannot read host list": (["--hosts", "missing.tsv"], self.HOSTS),
+            "no hosts in": (["--hosts", "hosts.tsv"], "# only a comment\n"),
+            "unknown or duplicate host: gamma": (["--hosts", "hosts.tsv", "gamma"], self.HOSTS),
+        }
+        for message, (args, hosts) in cases.items():
+            with self.subTest(message):
+                result, calls = self.deploy(*args, hosts=hosts)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(calls, [])
+
+
 class DeploymentDatabaseSafetyTest(unittest.TestCase):
     def safe(self, data):
         # Extract the actual transaction's function, without running service or

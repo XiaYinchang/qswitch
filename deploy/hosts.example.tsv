@@ -1,0 +1,8 @@
+# Example for scripts/deploy.sh --hosts <file>. Keep the real list outside this repository.
+# ssh: an ~/.ssh/config alias, or "local" for the machine that runs deploy.sh.
+# account: "-" deploys as the SSH login; a macOS account name switches to it with sudo.
+# managed_tools: "all", or the comma-separated --tool values of that daemon.
+# name ssh os arch account public_url managed_tools
+server my-server linux amd64 - https://deck.example.com/qswitch/?env=<instance-id> all
+desktop local darwin arm64 - https://deck.example.com/qswitch/?env=<instance-id> all
+laptop my-laptop darwin arm64 - - antigravity
