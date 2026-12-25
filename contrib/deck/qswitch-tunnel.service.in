@@ -1,14 +1,17 @@
-# ~/.config/systemd/user/qswitch-tunnel.service on novix (user xyc).
-# Reverse SSH tunnel that lets lisa-hk's nginx reach the qswitch page:
-# deck.xiayinchang.top/qswitch/ -> lisa-hk 127.0.0.1:7432 -> novix 127.0.0.1:7432.
+# Render to ~/.config/systemd/user/qswitch-tunnel.service on a Linux instance.
+# Reverse SSH tunnel that lets the gateway's nginx reach this instance:
+# gateway 127.0.0.1:@PORT@ -> this host's 127.0.0.1:7432.
+# @GATEWAY_HOST@, @SSH_PORT@, @TUNNEL_USER@: the gateway's SSH address and its
+# forward-only account (sshd-qswitch-tunnel.conf.in). @PORT@: the loopback port
+# reserved for this instance. Keep rendered files outside this repository.
 # Key: ~/.ssh/qswitch-tunnel_ed25519 (no passphrase, used for nothing else);
-# the matching entry on lisa-hk is restricted to this one forward.
+# the matching entry on the gateway is restricted to this one forward.
 # -F /dev/null: the host ssh_config is not read (systemd's symlinked include
 # fails ssh's ownership check from inside a user service); every option the
 # tunnel needs is on the command line.
 #   systemctl --user daemon-reload && systemctl --user enable --now qswitch-tunnel
 [Unit]
-Description=qswitch page tunnel to lisa-hk (Deck)
+Description=qswitch page tunnel to the Deck gateway
 After=network-online.target qswitchd.service
 Wants=network-online.target
 
@@ -21,7 +24,7 @@ ExecStart=/usr/bin/ssh -F /dev/null -NT \
   -o UserKnownHostsFile=%h/.ssh/qswitch-tunnel_known_hosts \
   -o IdentitiesOnly=yes -i %h/.ssh/qswitch-tunnel_ed25519 \
   -o ControlMaster=no -o ControlPath=none \
-  -p 3733 -R 127.0.0.1:7432:127.0.0.1:7432 qswitch-tunnel@154.37.216.134
+  -p @SSH_PORT@ -R 127.0.0.1:@PORT@:127.0.0.1:7432 @TUNNEL_USER@@@GATEWAY_HOST@
 Restart=always
 RestartSec=5s
 NoNewPrivileges=true

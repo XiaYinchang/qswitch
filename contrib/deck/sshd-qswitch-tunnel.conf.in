@@ -1,0 +1,15 @@
+# Render to /etc/ssh/sshd_config.d/20-qswitch-tunnel.conf on the gateway.
+# Forward-only account for every instance's tunnel: key only, no shell, no PTY,
+# only the remote forwards nginx proxies to. PermitListen takes one
+# 127.0.0.1:@PORT@ per instance; each key is restricted to its own port.
+# Create the account with
+#   useradd --system --create-home --home-dir /home/@TUNNEL_USER@ --shell /usr/sbin/nologin @TUNNEL_USER@
+# authorized_keys line: restrict,port-forwarding,permitlisten="127.0.0.1:@PORT@" ssh-ed25519 ...
+AllowUsers @TUNNEL_USER@
+Match User @TUNNEL_USER@
+    AllowTcpForwarding remote
+    PermitListen 127.0.0.1:@PORT@
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    PermitUserRC no

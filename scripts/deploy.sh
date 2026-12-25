@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Install an immutable published release. No compiler runs on deployment hosts.
-# Hosts, URL and intended worker scope live in deploy/hosts.tsv.
+# Hosts, URL and intended worker scope come from the file given with --hosts
+# (format: deploy/hosts.example.tsv). The real list is not kept in this repository.
 set -euo pipefail
-usage() { echo "usage: $0 --release <tag> [--check|--dry-run] [host ...]"; }
+usage() { echo "usage: $0 --release <tag> --hosts <file> [--check|--dry-run] [host ...]"; }
 die() { echo "deploy: $*" >&2; exit 1; }
-release= mode=apply
+release= hosts= mode=apply
 targets=()
 while [ $# -gt 0 ]; do
  case "$1" in
  --release) [ $# -ge 2 ] || die 'missing release'; release=$2; shift 2 ;;
+ --hosts) [ $# -ge 2 ] || die 'missing host list'; hosts=$2; shift 2 ;;
  --check) mode=check; shift ;;
  --dry-run) mode=dry-run; shift ;;
  -h|--help) usage; exit 0 ;;
@@ -17,14 +19,16 @@ while [ $# -gt 0 ]; do
  esac
 done
 [[ "$release" =~ ^v[0-9][a-zA-Z0-9._-]*$ ]] || die 'an explicit release tag is required'
-here=$(cd "$(dirname "$0")/.." && pwd)
-manifest="$here/deploy/hosts.tsv"
+[ -n "$hosts" ] || die 'a host list is required: --hosts <file>'
+[ -f "$hosts" ] && [ -r "$hosts" ] || die "cannot read host list: $hosts"
 if [ ${#targets[@]} -eq 0 ]; then
- while read -r name rest; do [[ "$name" == \#* || -z "$name" ]] || targets+=("$name"); done < "$manifest"
+ # A hand-edited list may lack the final newline; do not skip its last host.
+ while read -r name rest || [ -n "$name" ]; do [[ "$name" == \#* || -z "$name" ]] || targets+=("$name"); done < "$hosts"
+ [ ${#targets[@]} -gt 0 ] || die "no hosts in $hosts"
 fi
 for t in "${targets[@]}"; do
  [[ "$t" =~ ^[a-zA-Z0-9_-]+$ ]] || die 'invalid host name'
- [ "$(awk -v h="$t" '$1==h {n++} END {print n+0}' "$manifest")" = 1 ] || die "unknown or duplicate host: $t"
+ [ "$(awk -v h="$t" '$1==h {n++} END {print n+0}' "$hosts")" = 1 ] || die "unknown or duplicate host: $t"
 done
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/qswitch-release.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -51,7 +55,7 @@ on() {
 }
 failed=0
 for t in "${targets[@]}"; do
- read -r name remote os arch account public_url scope < <(awk -v h="$t" '$1==h {print}' "$manifest")
+ read -r name remote os arch account public_url scope < <(awk -v h="$t" '$1==h {print}' "$hosts")
  [[ "$remote" =~ ^[a-zA-Z0-9._-]+$ && "$account" =~ ^[a-zA-Z0-9_-]+$ ]] || die 'invalid host manifest'
  [ "$os" = linux ] || [ "$os" = darwin ] || die 'unsupported service host'
  echo "$t: $mode $release ($os/$arch, scope=$scope)"
