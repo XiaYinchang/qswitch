@@ -412,10 +412,15 @@ func (s *Server) setSession(w http.ResponseWriter, x external, value string, max
 	})
 }
 
-// unauthorized sends a browser to the login page and everything else a 401.
+// unauthorized sends a browser to sign in, through Deck where there is one, and
+// everything else a 401.
 func (s *Server) unauthorized(w http.ResponseWriter, r *http.Request, x external) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodGet && (r.URL.Path == "/" || strings.Contains(r.Header.Get("Accept"), "text/html")) {
+		if d := s.deckFor(r); d != nil {
+			http.Redirect(w, r, d.SignInPath(x.path(r.URL.RequestURI())), http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, preserveNavigation(x.path("/login"), r.URL.Query()), http.StatusSeeOther)
 		return
 	}
@@ -442,11 +447,11 @@ func (s *Server) getLoginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x := externalOf(r)
-	if !need || s.sessionOK(r, c) {
+	if !need || s.sessionOK(r, c) || s.deckSessionOK(r) {
 		http.Redirect(w, r, preserveNavigation(x.path("/"), r.URL.Query()), http.StatusSeeOther)
 		return
 	}
-	s.loginPage(w, http.StatusOK, x, "", "", r.URL.Query())
+	s.loginPage(w, r, http.StatusOK, "", "")
 }
 
 func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
@@ -466,23 +471,23 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
-		s.loginPage(w, http.StatusBadRequest, x, "", "表单无法读取", r.URL.Query())
+		s.loginPage(w, r, http.StatusBadRequest, "", "表单无法读取")
 		return
 	}
 	user := strings.TrimSpace(r.PostForm.Get("user"))
 	password := r.PostForm.Get("password")
 	now := s.now()
 	if wait := s.fails.locked(x.client, now); wait > 0 {
-		s.loginPage(w, http.StatusTooManyRequests, x, user, lockMessage(wait), r.URL.Query())
+		s.loginPage(w, r, http.StatusTooManyRequests, user, lockMessage(wait))
 		return
 	}
 	if !c.verify(user, password) {
 		if lock := s.fails.fail(x.client, now); lock > 0 {
 			s.logf("login paused for %s after %d wrong passwords", x.client, lockAfter)
-			s.loginPage(w, http.StatusTooManyRequests, x, user, lockMessage(lock), r.URL.Query())
+			s.loginPage(w, r, http.StatusTooManyRequests, user, lockMessage(lock))
 			return
 		}
-		s.loginPage(w, http.StatusUnauthorized, x, user, "用户名或密码不对", r.URL.Query())
+		s.loginPage(w, r, http.StatusUnauthorized, user, "用户名或密码不对")
 		return
 	}
 	s.fails.reset(x.client)
@@ -494,6 +499,9 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 	x := externalOf(r)
 	s.setSession(w, x, "", -1)
+	if d := s.deckFor(r); d != nil {
+		d.ClearSession(w)
+	}
 	if _, need := s.loginRequired(r); need {
 		http.Redirect(w, r, preserveNavigation(x.path("/login"), r.URL.Query()), http.StatusSeeOther)
 		return
@@ -509,19 +517,26 @@ func lockMessage(wait time.Duration) string {
 	return fmt.Sprintf("连续输错 %d 次，%d 分钟后再试", lockAfter, m)
 }
 
-func (s *Server) loginPage(w http.ResponseWriter, status int, x external, user, msg string, query url.Values) {
+func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, status int, user, msg string) {
+	x, query := externalOf(r), r.URL.Query()
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Qswitch", "1")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	errLine := ""
 	if msg != "" {
 		errLine = `<p class="err" id="loginError" role="alert">` + html.EscapeString(msg) + `</p>`
 	}
-	page := fmt.Sprintf(loginHTML, html.EscapeString(preserveNavigation(x.path("/login"), query)), html.EscapeString(user), errLine)
-	fmt.Fprint(w, strings.Replace(page, iconPlaceholder, iconLinks(x), 1))
+	viaDeck, focus := "", " autofocus"
+	if d := s.deckFor(r); d != nil {
+		viaDeck = `<a class="deck" href="` + html.EscapeString(d.SignInPath(preserveNavigation(x.path("/"), query))) + `">用 Deck 登录</a>
+  <p class="or">或用密码登录</p>`
+		focus = ""
+	}
+	page := fmt.Sprintf(loginHTML, html.EscapeString(preserveNavigation(x.path("/login"), query)), html.EscapeString(user), errLine, viaDeck, focus)
+	fmt.Fprint(w, strings.Replace(page, iconPlaceholder, iconLinks(x)+"\n"+themeLink(x), 1))
 }
 
 const loginHTML = `<!DOCTYPE html>
@@ -529,21 +544,20 @@ const loginHTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <title>登录 · qswitch</title>
 <!-- qswitch-icons -->
 <style>
-:root{color-scheme:dark;--bg:#10141c;--surface:#161c27;--raised:#1b2330;--line:#2a3547;--text:#e6edf7;--muted:#98a7bd;--accent:#83afff;--accent-bg:#213654;--bad:#ff9aa5}
-@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f4f6fa;--surface:#fff;--raised:#f0f3f8;--line:#dce3ee;--text:#202d40;--muted:#5d6c81;--accent:#245fbd;--accent-bg:#e7efff;--bad:#b63148}}
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"PingFang SC",sans-serif}main{width:min(380px,100%%);padding:30px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}.brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;letter-spacing:-.04em}.brand img{width:36px;height:36px}.instance{color:var(--muted);font-size:13px;margin:12px 0 28px;overflow-wrap:anywhere}h1{font-size:16px;font-weight:600;margin:0 0 20px}label{display:block;font-size:12px;color:var(--muted);margin-bottom:16px}input{display:block;width:100%%;margin-top:7px;padding:11px 12px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}button{width:100%%;min-height:44px;padding:10px 12px;border:1px solid var(--accent);border-radius:8px;color:var(--accent);background:var(--accent-bg);font:inherit;cursor:pointer;margin-top:6px}button:hover{filter:brightness(1.08)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.err{color:var(--bad);font-size:13px;margin:4px 0 14px;overflow-wrap:anywhere}.err:empty{display:none}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--dk-side);color:var(--dk-fg);font:14px/1.5 var(--dk-font);-webkit-font-smoothing:antialiased}main{width:min(360px,100%%);padding:28px;border:1px solid var(--dk-line);border-radius:14px;background:var(--dk-bg)}.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.01em}.brand img{width:32px;height:32px}h1{font-size:14px;font-weight:500;color:var(--dk-fg2);margin:20px 0 16px}label{display:block;font-size:13px;color:var(--dk-fg2);margin-bottom:14px}input{display:block;width:100%%;margin-top:6px;padding:8px 11px;min-height:42px;border:1px solid var(--dk-line2);border-radius:var(--dk-radius);background:var(--dk-bg);color:var(--dk-fg);font:inherit;font-size:16px}input:focus{outline:2px solid var(--dk-accent);outline-offset:-1px;border-color:transparent}button,.deck{display:block;width:100%%;min-height:42px;padding:9px 12px;border:1px solid transparent;border-radius:var(--dk-radius);color:var(--dk-accent-fg);background:var(--dk-accent);font:inherit;font-weight:500;text-align:center;text-decoration:none;cursor:pointer}button:hover,.deck:hover{background:var(--dk-accent-hover)}.deck~form button{color:var(--dk-fg);background:var(--dk-bg);border-color:var(--dk-line2)}.deck~form button:hover{background:var(--dk-hover)}.or{display:flex;align-items:center;gap:12px;margin:20px 0 16px;color:var(--dk-fg3);font-size:12px}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--dk-line)}:focus-visible{outline:2px solid var(--dk-accent);outline-offset:2px}.err{color:var(--dk-danger);font-size:13px;margin:0 0 14px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
-  <div class="brand"><img src="favicon.svg" alt="" width="36" height="36">qswitch</div>
+  <div class="brand"><img src="favicon.svg" alt="" width="32" height="32">qswitch</div>
   <h1>登录管理页面</h1>
+  %[4]s
   <form method="post" action="%[1]s">
-    <label>用户名<input name="user" value="%[2]s" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus aria-describedby="loginError"></label>
+    <label>用户名<input name="user" value="%[2]s" autocomplete="username" autocapitalize="none" spellcheck="false" required%[5]s aria-describedby="loginError"></label>
     <label>密码<input type="password" name="password" autocomplete="current-password" required aria-describedby="loginError"></label>
     %[3]s
     <button type="submit">登录</button>

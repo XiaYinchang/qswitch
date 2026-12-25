@@ -34,6 +34,7 @@ type Server struct {
 	ctx     context.Context
 	auth    authCache
 	fails   failTable
+	deck    *deckLink // nil without a [deck] hub
 }
 
 type loginSess struct {
@@ -51,6 +52,9 @@ func New(a *app.App, addr string) *Server {
 	s := &Server{App: a, Addr: addr, logins: map[string]*loginSess{}, ctx: context.Background()}
 	if a != nil && a.DataDir != "" {
 		s.auth.path = AuthPath(a.DataDir)
+	}
+	if a != nil {
+		s.openDeck(a.DeckConfig())
 	}
 	return s
 }
@@ -82,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 	for path := range iconTypes {
 		mux.HandleFunc("GET "+path, s.icon)
 	}
+	mux.HandleFunc("GET /deck/", s.deckRoutes)
+	mux.HandleFunc("POST /deck/", s.deckRoutes)
 	mux.HandleFunc("GET /", s.static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -111,8 +117,9 @@ func (s *Server) Handler() http.Handler {
 //   - a request that carries an Origin must be same-origin as the browser
 //     sees it (writes from other sites);
 //   - with a password set, a proxied request or one on a public listener
-//     needs the session cookie (except GET /api/health, the login page and
-//     public read-only branding), or the Bearer token for scripts;
+//     needs the session cookie or a session of Deck (except GET /api/health,
+//     the login page, public read-only branding and what Deck itself asks
+//     for), or the Bearer token for scripts;
 //   - without one, those requests need the Bearer token;
 //   - the loopback listener itself stays open either way: whoever reaches it
 //     (the local page, the SSH tunnel) has already authenticated to the host.
@@ -127,7 +134,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return false
 	}
-	if publicIconRequest(r) {
+	if publicIconRequest(r) || s.publicDeckRequest(r) {
 		return true
 	}
 	if !public && !x.proxied {
@@ -146,6 +153,15 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		if (tok != "" && bearerOK(r, tok)) || s.sessionOK(r, creds) {
+			return true
+		}
+		if s.deckSessionOK(r) {
+			// That cookie is Lax, so a write has to say where it comes from;
+			// a wrong Origin has been refused above.
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Origin") == "" {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return false
+			}
 			return true
 		}
 		s.unauthorized(w, r, x)
@@ -609,13 +625,19 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nonce := newNonce()
+	x := externalOf(r)
 	page := strings.Replace(string(b), "<script>", `<script nonce="`+nonce+`">`, 1)
-	page = strings.Replace(page, iconPlaceholder, iconLinks(externalOf(r)), 1)
+	page = strings.Replace(page, iconPlaceholder, iconLinks(x)+"\n"+themeLink(x), 1)
+	scripts := "'nonce-" + nonce + "'"
+	if s.deckFor(r) != nil {
+		page = withSwitcher(page, x)
+		scripts += " 'self'"
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Qswitch", "1")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src "+scripts+"; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	_, _ = io.WriteString(w, page)
 }
 

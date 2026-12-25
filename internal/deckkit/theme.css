@@ -1,0 +1,59 @@
+/* The colours, sizes and type every tool of the suite is drawn with. Kept in the
+   Deck repository (kit/); change them there. A tool maps its own names to these.
+
+   A page follows the system. data-theme="light" or "dark" on <html> overrides it. */
+:root {
+  color-scheme: light dark;
+
+  --dk-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --dk-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --dk-bg: light-dark(#ffffff, #121315);
+  --dk-side: light-dark(#f6f6f8, #0d0e10);
+  --dk-sunken: light-dark(#f6f6f8, #1a1b1e);
+  --dk-raised: light-dark(#ffffff, #1f2024);
+  --dk-line: light-dark(#e9e9ee, #26282d);
+  --dk-line2: light-dark(#d9dae1, #34373e);
+  --dk-fg: light-dark(#1a1b1f, #ededf0);
+  --dk-fg2: light-dark(#50535d, #a9acb6);
+  --dk-fg3: light-dark(#747781, #858993);
+  --dk-hover: light-dark(rgb(20 22 32 / .05), rgb(255 255 255 / .055));
+  --dk-active: light-dark(rgb(20 22 32 / .09), rgb(255 255 255 / .1));
+
+  --dk-accent: light-dark(#5e5ce6, #6f6df2);
+  --dk-accent-hover: light-dark(#4d4bd4, #807efa);
+  --dk-accent-fg: #ffffff;
+  --dk-accent-soft: light-dark(rgb(94 92 230 / .1), rgb(124 122 250 / .18));
+  --dk-accent-text: light-dark(#4644c4, #a9a8ff);
+
+  --dk-danger: light-dark(#d1343f, #f1626d);
+  --dk-danger-soft: light-dark(rgb(209 52 63 / .1), rgb(241 98 109 / .16));
+  --dk-warn: light-dark(#9a5b06, #e6a644);
+  --dk-warn-soft: light-dark(rgb(234 150 20 / .16), rgb(230 166 68 / .16));
+  --dk-ok: light-dark(#17794c, #4cc38a);
+  --dk-ok-soft: light-dark(rgb(23 150 90 / .13), rgb(76 195 138 / .15));
+
+  --dk-overlay: light-dark(rgb(16 17 22 / .34), rgb(0 0 0 / .56));
+  --dk-shadow: 0 0 0 1px light-dark(rgb(16 17 22 / .07), rgb(255 255 255 / .08)), 0 12px 36px light-dark(rgb(16 17 22 / .16), rgb(0 0 0 / .55));
+  --dk-radius: 8px;
+}
+:root[data-theme="light"], :root.light { color-scheme: light; }
+:root[data-theme="dark"], :root.dark { color-scheme: dark; }
+
+/* The tool's own icon and name open the switcher; the mark after them says so. */
+[data-deck] { cursor: pointer; }
+[data-deck]::after {
+  content: "";
+  flex: none;
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: -3px 2px 0 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  opacity: .45;
+  transform: rotate(45deg);
+  align-self: center;
+}
+[data-deck]:hover::after { opacity: .9; }
+[data-deck]:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 3px; border-radius: 6px; }

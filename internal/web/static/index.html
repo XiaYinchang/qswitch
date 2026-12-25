@@ -3,41 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light dark" />
     <title>qswitch</title>
     <!-- qswitch-icons -->
     <style>
       :root {
-        color-scheme: dark;
-        --bg: #10141c;
-        --surface: #161c27;
-        --raised: #1b2330;
-        --line: #2a3547;
-        --text: #e6edf7;
-        --muted: #98a7bd;
-        --accent: #83afff;
-        --accent-bg: #213654;
-        --ok: #75d6ae;
-        --warn: #efc276;
-        --bad: #ff9aa5;
-        --shadow: 0 20px 80px #0006;
-      }
-      @media (prefers-color-scheme: light) {
-        :root {
-          color-scheme: light;
-          --bg: #f4f6fa;
-          --surface: #fff;
-          --raised: #f0f3f8;
-          --line: #dce3ee;
-          --text: #202d40;
-          --muted: #5d6c81;
-          --accent: #245fbd;
-          --accent-bg: #e7efff;
-          --ok: #167b56;
-          --warn: #855a12;
-          --bad: #b63148;
-          --shadow: 0 20px 80px #24385824;
-        }
+        --bg: var(--dk-bg);
+        --side: var(--dk-side);
+        --surface: var(--dk-bg);
+        --raised: var(--dk-sunken);
+        --line: var(--dk-line);
+        --line2: var(--dk-line2);
+        --text: var(--dk-fg);
+        --muted: var(--dk-fg2);
+        --accent: var(--dk-accent-text);
+        --accent-bg: var(--dk-accent-soft);
+        --ok: var(--dk-ok);
+        --warn: var(--dk-warn);
+        --bad: var(--dk-danger);
+        --shadow: var(--dk-shadow);
       }
       * {
         box-sizing: border-box;
@@ -46,12 +30,8 @@
         margin: 0;
         background: var(--bg);
         color: var(--text);
-        font:
-          14px/1.5 ui-sans-serif,
-          system-ui,
-          -apple-system,
-          "PingFang SC",
-          sans-serif;
+        font: 14px/1.5 var(--dk-font);
+        -webkit-font-smoothing: antialiased;
       }
       button,
       input {
@@ -69,27 +49,32 @@
         -webkit-tap-highlight-color: transparent;
       }
       button {
-        min-height: 36px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--raised);
+        min-height: 34px;
+        border: 1px solid var(--line2);
+        border-radius: var(--dk-radius);
+        background: var(--bg);
         color: var(--text);
-        padding: 7px 12px;
+        padding: 6px 12px;
+        font-size: 13px;
         cursor: pointer;
       }
       button:hover:not(:disabled) {
-        border-color: var(--accent);
+        background: var(--dk-hover);
       }
       button:disabled {
         opacity: 0.5;
         cursor: not-allowed;
       }
       button.primary {
-        background: var(--accent-bg);
-        border-color: var(--accent);
-        color: var(--accent);
+        background: var(--dk-accent);
+        border-color: transparent;
+        color: var(--dk-accent-fg);
+        font-weight: 500;
       }
-      button.ghost {
+      button.primary:hover:not(:disabled) {
+        background: var(--dk-accent-hover);
+      }
+      button.ghost:not(:hover) {
         background: transparent;
       }
       button.danger {
@@ -103,15 +88,15 @@
         text-decoration: underline;
       }
       :focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 3px;
+        outline: 2px solid var(--dk-accent);
+        outline-offset: 2px;
       }
       input {
         min-width: 0;
         width: 100%;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 9px 11px;
+        border: 1px solid var(--line2);
+        border-radius: var(--dk-radius);
+        padding: 8px 11px;
         color: var(--text);
         background: var(--bg);
       }
@@ -122,11 +107,11 @@
         margin: 0;
       }
       h1 {
-        font-size: 20px;
-        letter-spacing: -0.025em;
+        font-size: 18px;
+        letter-spacing: -0.01em;
       }
       h2 {
-        font-size: 17px;
+        font-size: 16px;
       }
       h3 {
         font-size: 14px;
@@ -150,27 +135,33 @@
         top: 10px;
       }
       .topbar {
-        min-height: 68px;
+        min-height: 56px;
         display: flex;
         align-items: center;
-        gap: 24px;
-        padding: 12px 24px;
+        gap: 20px;
+        padding: 9px 20px;
         border-bottom: 1px solid var(--line);
-        background: var(--surface);
+        background: var(--side);
       }
       .brand {
         display: flex;
         gap: 9px;
         align-items: center;
         color: var(--text);
-        font-size: 19px;
-        font-weight: 700;
-        letter-spacing: -0.04em;
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
         flex-shrink: 0;
       }
+      .brand:hover {
+        text-decoration: none;
+      }
+      .brand[data-deck]::after {
+        margin-left: -2px;
+      }
       .brand img {
-        width: 30px;
-        height: 30px;
+        width: 26px;
+        height: 26px;
       }
       .environments {
         display: flex;
@@ -182,12 +173,17 @@
         padding: 5px 10px;
         border-radius: 7px;
         color: var(--muted);
+        font-size: 13px;
         overflow-wrap: anywhere;
+      }
+      .environment:hover {
+        background: var(--dk-hover);
+        text-decoration: none;
       }
       .environment[aria-current="page"] {
         color: var(--text);
-        background: var(--raised);
-        font-weight: 600;
+        background: var(--dk-active);
+        font-weight: 500;
       }
       .top-actions {
         display: flex;
@@ -222,25 +218,24 @@
       .layout {
         display: grid;
         grid-template-columns: 196px minmax(0, 1fr);
-        min-height: calc(100vh - 69px);
+        min-height: calc(100vh - 57px);
       }
       .sidebar {
-        padding: 22px 14px;
+        padding: 18px 12px;
         border-right: 1px solid var(--line);
         display: flex;
         flex-direction: column;
         gap: 20px;
-        background: var(--surface);
+        background: var(--side);
       }
       .nav-caption {
-        font-size: 11px;
-        color: var(--muted);
+        font-size: 12px;
+        color: var(--dk-fg3);
         padding: 0 10px 8px;
-        letter-spacing: 0.08em;
       }
       .tool-nav {
         display: grid;
-        gap: 4px;
+        gap: 2px;
       }
       .nav-add {
         margin-top: 10px;
@@ -251,26 +246,25 @@
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 10px 11px;
-        border-radius: 8px;
+        padding: 6px 10px;
+        border-radius: var(--dk-radius);
         color: var(--muted);
-        min-height: 42px;
+        font-size: 13px;
+        min-height: 34px;
       }
       .nav-item:hover {
         text-decoration: none;
-        background: var(--raised);
+        background: var(--dk-hover);
       }
       .nav-item[aria-current="page"] {
         color: var(--accent);
         background: var(--accent-bg);
+        font-weight: 500;
       }
       .nav-count {
-        font-size: 11px;
-        background: var(--bg);
-        border-radius: 5px;
-        min-width: 20px;
-        text-align: center;
-        padding: 1px 5px;
+        font-size: 12px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
       }
       .sidebar-bottom {
         margin-top: auto;
@@ -278,14 +272,15 @@
         gap: 10px;
       }
       .instance-meta {
-        font-size: 11px;
-        color: var(--muted);
-        padding: 0 11px;
+        font-size: 12px;
+        color: var(--dk-fg3);
+        padding: 0 10px;
         overflow-wrap: anywhere;
+        white-space: pre-line;
       }
       .main {
         min-width: 0;
-        padding: 28px 30px 40px;
+        padding: 24px 28px 40px;
         max-width: 1500px;
         width: 100%;
         margin: 0 auto;
@@ -311,19 +306,32 @@
       .notice {
         padding: 11px 14px;
         border: 1px solid var(--line);
-        border-radius: 9px;
-        background: var(--surface);
+        border-radius: var(--dk-radius);
+        background: var(--raised);
+        font-size: 13px;
         margin-bottom: 16px;
         overflow-wrap: anywhere;
       }
       .notice:empty {
         display: none;
       }
+      /* When all is well this only says how old the state is. */
+      #globalNotice:not(.error) {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--dk-fg3);
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
       .notice.error {
-        border-color: var(--bad);
+        border-color: transparent;
+        background: var(--dk-danger-soft);
         color: var(--bad);
       }
       .notice.warn {
+        border-color: transparent;
+        background: var(--dk-warn-soft);
         color: var(--warn);
       }
       .tool-status {
@@ -337,26 +345,29 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        border: 1px solid var(--line);
         border-radius: 6px;
-        padding: 3px 7px;
-        font-size: 11px;
+        padding: 1px 7px;
+        font-size: 12px;
+        line-height: 19px;
         color: var(--muted);
+        background: var(--dk-hover);
         white-space: normal;
       }
       .pill.current {
         color: var(--accent);
         background: var(--accent-bg);
-        border-color: transparent;
       }
       .pill.ok {
         color: var(--ok);
+        background: var(--dk-ok-soft);
       }
       .pill.warn {
         color: var(--warn);
+        background: var(--dk-warn-soft);
       }
       .pill.error {
         color: var(--bad);
+        background: var(--dk-danger-soft);
       }
       .workspace {
         display: grid;
@@ -373,13 +384,13 @@
         width: 100%;
         text-align: left;
         min-width: 0;
-        padding: 13px 14px;
-        background: var(--surface);
+        padding: 11px 13px;
         border: 1px solid var(--line);
         border-radius: 10px;
       }
-      .account-row[aria-current="true"] {
-        border-color: var(--accent);
+      .account-row[aria-current="true"],
+      .account-row[aria-current="true"]:hover {
+        border-color: var(--dk-accent);
         background: var(--accent-bg);
       }
       .account-name {
@@ -392,9 +403,9 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
-        margin-top: 8px;
+        margin-top: 6px;
         color: var(--muted);
-        font-size: 11px;
+        font-size: 12px;
       }
       .account-detail {
         min-width: 0;
@@ -439,12 +450,16 @@
       }
       .more > summary {
         list-style: none;
-        min-height: 36px;
-        padding: 7px 11px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
+        min-height: 34px;
+        padding: 6px 12px;
+        border: 1px solid var(--line2);
+        border-radius: var(--dk-radius);
         cursor: pointer;
         color: var(--muted);
+        font-size: 13px;
+      }
+      .more > summary:hover {
+        background: var(--dk-hover);
       }
       .more > summary::-webkit-details-marker {
         display: none;
@@ -455,9 +470,8 @@
         right: 0;
         top: calc(100% + 5px);
         padding: 5px;
-        border: 1px solid var(--line);
-        border-radius: 9px;
-        background: var(--surface);
+        border-radius: 10px;
+        background: var(--dk-raised);
         box-shadow: var(--shadow);
         min-width: 140px;
       }
@@ -496,7 +510,7 @@
         align-items: baseline;
         justify-content: space-between;
         gap: 12px;
-        font-size: 12px;
+        font-size: 13px;
       }
       .quota-label span:first-child {
         overflow-wrap: anywhere;
@@ -509,7 +523,7 @@
       }
       .bar {
         height: 6px;
-        background: var(--raised);
+        background: var(--dk-active);
         border-radius: 8px;
         margin: 7px 0;
         overflow: hidden;
@@ -521,17 +535,19 @@
         background: var(--ok);
       }
       .bar.empty {
+        padding: 0;
+        border: 0;
         background: repeating-linear-gradient(
           135deg,
-          var(--raised),
-          var(--raised) 4px,
-          var(--bg) 4px,
-          var(--bg) 8px
+          var(--dk-active),
+          var(--dk-active) 4px,
+          transparent 4px,
+          transparent 8px
         );
       }
       .reset-time {
-        font-size: 11px;
-        color: var(--muted);
+        font-size: 12px;
+        color: var(--dk-fg3);
         overflow-wrap: anywhere;
         font-variant-numeric: tabular-nums;
       }
@@ -565,6 +581,9 @@
         padding-top: 10px;
         display: grid;
         gap: 12px;
+      }
+      .details-content > button {
+        justify-self: start;
       }
       .facts {
         display: grid;
@@ -625,25 +644,22 @@
         min-width: 72px;
         flex-shrink: 0;
       }
-      .switch[aria-checked="true"] {
+      .switch[aria-checked="true"],
+      .switch[aria-checked="true"]:hover:not(:disabled) {
         color: var(--accent);
-        border-color: var(--accent);
+        border-color: transparent;
         background: var(--accent-bg);
       }
       code {
-        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-family: var(--dk-mono);
         overflow-wrap: anywhere;
         font-size: 12px;
       }
       pre {
-        font:
-          12px/1.6 ui-monospace,
-          SFMono-Regular,
-          Consolas,
-          monospace;
+        font: 12px/1.6 var(--dk-mono);
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        background: var(--bg);
+        background: var(--raised);
         padding: 14px;
         border-radius: 8px;
         margin: 0;
@@ -699,9 +715,9 @@
         gap: 10px;
       }
       .dialog {
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--surface);
+        border: 0;
+        border-radius: 14px;
+        background: var(--dk-raised);
         color: var(--text);
         box-shadow: var(--shadow);
         padding: 24px;
@@ -710,8 +726,7 @@
         overflow: auto;
       }
       .dialog::backdrop {
-        background: #060b16a6;
-        backdrop-filter: blur(3px);
+        background: var(--dk-overlay);
       }
       .dialog h2 {
         margin-bottom: 10px;
@@ -731,11 +746,15 @@
       }
       #addTool {
         width: 100%;
-        min-height: 42px;
-        padding: 9px 11px;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--raised);
+        min-height: 38px;
+        padding: 7px 32px 7px 11px;
+        border: 1px solid var(--line2);
+        border-radius: var(--dk-radius);
+        appearance: none;
+        background:
+          linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 17px) 55% / 5px 5px no-repeat,
+          linear-gradient(-45deg, transparent 50%, var(--muted) 50%) calc(100% - 12px) 55% / 5px 5px no-repeat,
+          var(--bg);
         color: var(--text);
         font: inherit;
       }
@@ -746,11 +765,7 @@
         margin: 18px 0;
       }
       .device-code {
-        font:
-          24px/1.4 ui-monospace,
-          SFMono-Regular,
-          Consolas,
-          monospace;
+        font: 24px/1.4 var(--dk-mono);
         letter-spacing: 0.07em;
         padding: 11px 13px;
         background: var(--raised);
@@ -772,13 +787,14 @@
       }
       .dialog a.button-link {
         display: inline-flex;
-        min-height: 40px;
+        min-height: 38px;
         align-items: center;
         justify-content: center;
-        padding: 8px 14px;
-        border-radius: 8px;
-        background: var(--accent-bg);
-        border: 1px solid var(--accent);
+        padding: 7px 14px;
+        border-radius: var(--dk-radius);
+        color: var(--dk-accent-fg);
+        background: var(--dk-accent);
+        font-weight: 500;
       }
       .confirm-impact {
         padding: 12px;
@@ -845,13 +861,6 @@
           gap: 12px;
           flex-wrap: wrap;
         }
-        .brand {
-          font-size: 18px;
-        }
-        .brand img {
-          width: 27px;
-          height: 27px;
-        }
         .top-actions {
           margin-left: auto;
           gap: 8px;
@@ -865,15 +874,16 @@
           gap: 3px;
         }
         .environment {
-          padding: 4px 9px;
-          font-size: 12px;
+          padding: 5px 9px;
         }
         .layout {
           display: block;
           min-height: 0;
         }
         .sidebar {
-          display: block;
+          flex-flow: row wrap;
+          align-items: center;
+          gap: 8px;
           padding: 10px 12px;
           border-right: 0;
           border-bottom: 1px solid var(--line);
@@ -882,7 +892,11 @@
         .instance-meta {
           display: none;
         }
+        .sidebar > div {
+          display: contents;
+        }
         .tool-nav {
+          flex-basis: 100%;
           display: flex;
           overflow: auto;
           gap: 4px;
@@ -892,20 +906,12 @@
         .nav-item {
           flex-shrink: 0;
           white-space: nowrap;
-          min-height: 40px;
-          padding: 8px 10px;
-          font-size: 12px;
+          min-height: 38px;
+          padding: 7px 10px;
         }
         .nav-add {
           width: auto;
-          margin-top: 8px;
-        }
-        .sidebar-bottom {
-          margin-top: 8px;
-        }
-        .sidebar-bottom .nav-item {
-          display: inline-flex;
-          width: max-content;
+          margin-top: 0;
         }
         .main {
           padding: 20px 16px 32px;
@@ -914,9 +920,6 @@
           gap: 12px;
           flex-wrap: wrap;
           margin-bottom: 16px;
-        }
-        h1 {
-          font-size: 19px;
         }
         .page-heading > .actions {
           width: 100%;
@@ -945,6 +948,7 @@
         }
         .mobile-back {
           display: inline-flex;
+          align-items: center;
         }
         .quota-groups {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -955,7 +959,7 @@
         }
         .quota-label {
           gap: 7px;
-          font-size: 11px;
+          font-size: 12px;
         }
         .quota-group h3 {
           font-size: 13px;
@@ -1016,8 +1020,8 @@
   <body>
     <a class="skip" href="#main">跳到账号管理</a>
     <header class="topbar">
-      <a class="brand" href="#" aria-label="qswitch 首页"
-        ><img src="favicon.svg" alt="" width="30" height="30" />qswitch</a
+      <a class="brand" id="brand" href="#" aria-label="qswitch 首页"
+        ><img src="favicon.svg" alt="" width="26" height="26" />qswitch</a
       >
       <nav class="environments" id="environmentNav" aria-label="环境"></nav>
       <div class="top-actions">
@@ -1250,13 +1254,17 @@
           ? requested
           : tools[0]?.tool || "";
       }
-      function hashView() {
+      // "#codex" is a tool, "#codex/<account ID>" one account of it. Links from
+      // Deck name the account; the page itself keeps only the tool.
+      function hashTarget() {
         try {
-          return decodeURIComponent(location.hash.slice(1));
+          const hash = decodeURIComponent(location.hash.slice(1)), at = hash.indexOf("/");
+          return at < 0 ? [hash, ""] : [hash.slice(0, at), hash.slice(at + 1)];
         } catch {
-          return "";
+          return ["", ""];
         }
       }
+      const hashView = () => hashTarget()[0];
       function replaceViewHash() {
         const hash = state.view ? "#" + encodeURIComponent(state.view) : "";
         if (location.hash !== hash && typeof history !== "undefined")
@@ -1527,13 +1535,13 @@
           disabled = !cap.available || !canWrite() || busy(tool.tool);
         return `<button ${extra} data-act="${act}" data-tool="${attr(tool.tool)}" data-id="${attr(id)}" data-focus="${act}:${attr(id || tool.tool)}" ${disabled ? "disabled" : ""} ${!cap.available ? `title="${attr(cap.reason || "暂不可用")}"` : ""}>${label}</button>`;
       }
-      function loginGuidance(tool) {
+      function loginGuidance(tool, label = "添加账号") {
         const cap = capability(tool, "login");
         if (["codex", "grok"].includes(tool.tool) && cap.available)
           return actionButton(
             tool,
             "login",
-            "添加账号",
+            label,
             "login",
             "",
             'class="primary"',
@@ -1546,7 +1554,7 @@
       function accountHTML(ac, tool) {
         const readOnly = Boolean(tool.derived_from || ac.derived || ac.desktop);
         const cls = quotaClass(ac);
-        return `<button class="ghost mobile-back" data-act="back-to-accounts" data-focus="back-to-accounts">← 返回账号列表</button><div class="detail-heading"><div class="identity"><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="identity-meta">${ac.live ? pill("当前账号", "current") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div></div><div class="detail-actions">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, 'class="primary"') : ""}${!ac.live && !ac.derived && !tool.derived_from ? `<details class="more" data-detail="account-more"><summary aria-label="此账号的更多操作" data-focus="account-more">更多</summary><div class="more-menu"><button class="danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div>${bucketHTML(ac)}<p class="quota-note">${attr(quotaNote(ac))}</p>${cls === "expired" ? `<div class="details-content">${loginGuidance(tool)}</div>` : ""}${!capability(tool, "switch").available ? `<p class="capability-note">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}<details class="details" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="details-content"><dl class="facts"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
+        return `<button class="ghost mobile-back" data-act="back-to-accounts" data-focus="back-to-accounts">← 返回账号列表</button><div class="detail-heading"><div class="identity"><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="identity-meta">${ac.live ? pill("当前账号", "current") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div></div><div class="detail-actions">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "" : 'class="primary"') : ""}${!ac.live && !ac.derived && !tool.derived_from ? `<details class="more" data-detail="account-more"><summary aria-label="此账号的更多操作" data-focus="account-more">更多</summary><div class="more-menu"><button class="danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div>${bucketHTML(ac)}<p class="quota-note">${attr(quotaNote(ac))}</p>${cls === "expired" ? `<div class="details-content">${loginGuidance(tool, "重新登录")}</div>` : ""}${!capability(tool, "switch").available ? `<p class="capability-note">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}<details class="details" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="details-content"><dl class="facts"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
       }
       // Outer navigation and account buttons keep their identity across observations.
       // Only changed detail content is replaced; focus and disclosure state survive it.
@@ -2169,6 +2177,12 @@
           if (res.status === 401) {
             if ((global || res.headers?.get("X-Qswitch-Login-Required") === "1") &&
                 (global || isCurrent(context))) {
+              // The server marks the name of the page where Deck signs in.
+              if ($("brand").dataset.deck !== undefined) {
+                location.assign(new URL("deck/signin?next=" +
+                  encodeURIComponent(location.pathname + location.search + location.hash), location.href).href);
+                throw new Error("登录已过期，正在重新登录。");
+              }
               const url = new URL("login", location.href);
               if (state.expected || state.gateway?.id)
                 url.searchParams.set("expected_instance", state.expected || state.gateway.id);
@@ -2611,6 +2625,25 @@
           if (login.mode === "device" && !login.starting) releaseLoginTool(login);
         }
       }
+      function selectAccount(tool, id) {
+        const context = requestContext();
+        state.selected.set(tool, id);
+        render();
+        if (window.matchMedia?.("(max-width: 760px)")?.matches) {
+          requestAnimationFrame(() => {
+            if (!isCurrent(context)) return;
+            $("accountTitle")?.focus({ preventScroll: true });
+            $("accountDetail")?.scrollIntoView({
+              block: "start",
+              behavior: window.matchMedia(
+                "(prefers-reduced-motion: reduce)",
+              ).matches
+                ? "auto"
+                : "smooth",
+            });
+          });
+        }
+      }
       async function onClick(event) {
         const environment = event.target.closest("[data-environment]");
         if (environment) {
@@ -2643,22 +2676,7 @@
             return;
           }
           if (act === "select-account") {
-            state.selected.set(tool, id);
-            render();
-            if (window.matchMedia?.("(max-width: 760px)")?.matches) {
-              requestAnimationFrame(() => {
-                if (!isCurrent(context)) return;
-                $("accountTitle")?.focus({ preventScroll: true });
-                $("accountDetail")?.scrollIntoView({
-                  block: "start",
-                  behavior: window.matchMedia(
-                    "(prefers-reduced-motion: reduce)",
-                  ).matches
-                    ? "auto"
-                    : "smooth",
-                });
-              });
-            }
+            selectAccount(tool, id);
             return;
           }
           if (act === "back-to-accounts") {
@@ -2871,21 +2889,28 @@
       }
       async function routeFromURL() {
         if (!state.gateway) return;
-        const url = new URL(location.href);
+        const url = new URL(location.href), [view, account] = hashTarget();
         const id = url.searchParams.has("env") ? url.searchParams.get("env") : state.gateway.id;
-        if (id !== state.envID) await switchEnvironment(id, false, hashView());
+        if (id !== state.envID) await switchEnvironment(id, false, view);
         else {
-          state.view = state.overview ? normalizedView(hashView()) : hashView();
+          state.view = state.overview ? normalizedView(view) : view;
           render();
         }
+        openLinkedAccount(id, view, account);
+      }
+      function openLinkedAccount(env, tool, id) {
+        if (id && env === state.envID && toolView(tool)?.accounts?.some((a) => a.stable_id === id))
+          selectAccount(tool, id);
       }
       async function bootstrap() {
         if (ui.bootstrapping) return;
         ui.bootstrapping = true;
         try {
           if (!await loadCatalog()) return;
-          const url = new URL(location.href);
-          await switchEnvironment(url.searchParams.has("env") ? url.searchParams.get("env") : state.gateway.id, false, hashView());
+          const url = new URL(location.href), [view, account] = hashTarget();
+          const id = url.searchParams.has("env") ? url.searchParams.get("env") : state.gateway.id;
+          await switchEnvironment(id, false, view);
+          openLinkedAccount(id, view, account);
         } finally {
           ui.bootstrapping = false;
           clearTimeout(ui.overviewTimer);
@@ -2919,7 +2944,18 @@
           }
         }
       }
+      function deckCommands() {
+        const commands = [{ title: "刷新状态", run: () => $("refreshState").click() }];
+        if (!$("addAccount").disabled)
+          commands.push({ title: "添加账号", run: () => $("addAccount").click() });
+        for (const env of state.environments)
+          if (env.id !== state.envID)
+            commands.push({ title: "切到 " + (env.name || env.id), run: () => switchEnvironment(env.id) });
+        commands.push({ title: "环境管理", run: () => selectView("environments") });
+        return commands;
+      }
       // qswitch-ui-bootstrap
+      window.deckCommands = deckCommands;
       document.addEventListener("click", onClick);
       document.addEventListener("change", (e) => {
         if (e.target.id === "addTool") {
