@@ -130,7 +130,7 @@ func TestHomeAndPasswordPageLinkPublicVersionedIconsAtTheirMountPoint(t *testing
 			if !strings.Contains(csp, "img-src 'self'") || !strings.Contains(csp, "manifest-src 'self'") {
 				t.Fatal("page CSP blocks its own branding")
 			}
-			links := regexp.MustCompile(`<link[^>]+href="([^"]+)"`).FindAllStringSubmatch(page.Body.String(), -1)
+			links := regexp.MustCompile(`<link rel="(?:icon|apple-touch-icon|manifest)"[^>]*href="([^"]+)"`).FindAllStringSubmatch(page.Body.String(), -1)
 			if len(links) != 4 {
 				t.Fatalf("expected favicon, SVG, touch icon and manifest: %d", len(links))
 			}

@@ -194,6 +194,8 @@ func (a *App) setLastFP(tool adapter.Tool, fp [32]byte) {
 
 func (a *App) WebToken() string { return a.cfgSnapshot().Web.Token }
 
+func (a *App) DeckConfig() config.Deck { return a.cfgSnapshot().Deck }
+
 // Initial creation uses the same lock as later updates, so a second opener
 // cannot overwrite the first process's changes with default settings.
 func initialConfig(dataDir string) (config.Config, error) {

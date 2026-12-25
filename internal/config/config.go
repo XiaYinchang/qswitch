@@ -49,6 +49,7 @@ type Config struct {
 	Claude      Tool      `toml:"claude"`
 	Antigravity Tool      `toml:"antigravity"`
 	Web         Web       `toml:"web"`
+	Deck        Deck      `toml:"deck"`
 	Reporting   Reporting `toml:"reporting"`
 }
 
@@ -85,6 +86,19 @@ type Web struct {
 	// Token gates every request when the listener is not on loopback.
 	// Required for a public bind; ignored on loopback.
 	Token string `toml:"token"`
+}
+
+// Deck lets a browser that is signed in to Deck, the home of the suite, into
+// the page without another login. Only the instance that serves the unified
+// login has a use for it; the others are reached through the gateway with a
+// token of their own and never see a browser session.
+type Deck struct {
+	// Hub is Deck's origin, "https://deck.example.com". Empty means no Deck.
+	Hub string `toml:"hub"`
+	// URL is this page as browsers see it. Default: <hub>/qswitch/.
+	URL string `toml:"url"`
+	// Dial connects to Deck here instead of looking its name up.
+	Dial string `toml:"dial"`
 }
 
 // Reporting identifies the control-plane entrance and this node's dedicated

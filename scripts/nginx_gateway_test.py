@@ -76,6 +76,8 @@ class Backend:
                     if self.command == "POST":
                         return self.reply(303, {}, {"Set-Cookie": COOKIE + "; Path=/qswitch; HttpOnly", "Location": "/qswitch/"})
                     return self.reply(200, {"login": True})
+                if parsed.path.startswith("/deck/"):
+                    return self.reply(200, {"deck": True}, {"Set-Cookie": "deck_qswitch=synthetic; Path=/qswitch; HttpOnly"})
                 if parsed.path == "/logout":
                     return self.reply(303, {}, {"Set-Cookie": "qswitch_session=; Max-Age=0; Path=/qswitch", "Location": "/qswitch/login"})
                 if parsed.path.startswith("/api/reports/"):
@@ -344,6 +346,18 @@ class GatewayIntegrationTest(unittest.TestCase):
         self.assertEqual(status, 303)
         self.assertIn("Max-Age=0", headers.get("set-cookie", ""))
         self.assertEqual(self.call("beta", authenticated=False)[0], 401)
+
+    def test_deck_reaches_the_control_plane_without_a_page_session(self):
+        # Deck asks with a bearer of its own; the control plane checks it.
+        bearer = "Bearer synthetic-deck-request"
+        status, headers, _ = self.gateway.request("/qswitch/deck/search?q=alpha%20beta", authenticated=False, headers={"Authorization": bearer})
+        self.assertEqual(status, 200)
+        self.assertIn("deck_qswitch=synthetic", headers.get("set-cookie", ""))
+        received = self.backends["alpha"].requests("/deck/search")[-1]
+        self.assertEqual(received["path"], "/deck/search?q=alpha%20beta")
+        self.assertEqual(received["headers"].get("Authorization"), bearer)
+        self.assertEqual(received["headers"].get("X-Forwarded-Host"), "gateway.example.test")
+        self.assertEqual(received["headers"].get("X-Forwarded-Prefix"), "/qswitch")
 
     def test_central_bearer_is_checked_then_replaced_per_target(self):
         status, _, _ = self.call("beta", authenticated=False, headers={"Authorization": "Bearer " + TOKENS["alpha"]})
