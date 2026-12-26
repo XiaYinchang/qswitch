@@ -238,7 +238,7 @@ a.dk-card:hover, button.dk-card:hover { border-color: var(--dk-line2); box-shado
 .dk-rows > * + * { border-top: 1px solid var(--dk-line); }
 a.dk-row:hover, button.dk-row:hover, .dk-row.can:hover { background: var(--dk-hover); }
 .dk-row.on, .dk-row[aria-selected="true"], .dk-row[aria-current="true"] { background: var(--dk-accent-soft); }
-.dk-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dk-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 a.dk-row-main { color: inherit; }
 .dk-row-main > strong, .dk-row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .dk-row-main > small, .dk-row-side { color: var(--dk-fg3); font-size: 12px; line-height: 18px; }
@@ -353,7 +353,7 @@ button.dk-row-main { padding: 0; border: 0; background: none; text-align: left; 
   .dk-brand > :not(img, .dk-icon) { display: none; }
   .dk-side > .dk-nav ~ *, .dk-side .dk-nav-title, .dk-nav > [data-more] { display: none; } /* these are under 更多 */
   .dk-more { display: flex; }
-  .dk-nav:has(> [data-more][aria-current="page"]) > .dk-more { color: var(--dk-accent-text); }
+  .dk-nav:has(> [data-more][aria-current="page"]) > .dk-more, .dk-side:has(> .dk-nav ~ * [aria-current="page"]) .dk-more { color: var(--dk-accent-text); }
   .dk-nav { position: fixed; inset: auto 0 0; z-index: 30; flex-direction: row; gap: 0; height: calc(var(--dk-tabs-h) + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom); background: var(--dk-bg); border-top: 1px solid var(--dk-line); }
   .dk-nav-item, .dk-side-foot .dk-nav-item { min-height: 44px; font-size: 14px; }
   .dk-nav > .dk-nav-item { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 0 2px; border-radius: 0; font-size: 11px; line-height: 14px; }
