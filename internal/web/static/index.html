@@ -45,13 +45,7 @@
       .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
       .groups h3 { flex: 1; }
 
-      /* kit?: a part of a page that opens and closes. */
       .fold { border-top: 1px solid var(--dk-line); }
-      .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--dk-fg2); font-weight: 500; list-style: none; }
-      .fold > summary::-webkit-details-marker { display: none; }
-      .fold > summary::before { content: ""; width: 5px; height: 5px; margin: 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; opacity: .6; transform: rotate(-45deg); transition: transform .12s; }
-      .fold[open] > summary::before { transform: rotate(45deg); }
-      .fold > summary:hover { color: var(--dk-fg); }
       .fold > .stack { padding: 4px 0 14px; }
       #toolSettings > .fold, .fold + p { margin-top: -14px; }
       /* kit?: a menu that hangs from its button, and an entry of it, or of the
@@ -61,8 +55,6 @@
       .menu > summary::-webkit-details-marker { display: none; }
       .menu > .dk-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; }
       .dk-menu-item:disabled, .dk-nav-item:disabled { opacity: .5; pointer-events: none; }
-      /* kit?: the second line of a row in full, where it explains a setting. */
-      .dk-row-main > .whole { white-space: normal; overflow-wrap: anywhere; }
 
       .output { max-height: 60vh; margin: 0; padding: 12px; overflow: auto; border-radius: var(--dk-radius-l); background: var(--dk-sunken); line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
       .code-row { display: flex; align-items: center; gap: 10px; }
@@ -568,7 +560,7 @@
         const extra = new Set(["weekly_sonnet", "weekly_opus", "extra_usage"]),
           primary = rows.filter((b) => !extra.has(b.id)),
           secondary = rows.filter((b) => extra.has(b.id));
-        return `<div class="dk-card quota">${primary.map(quotaRow).join("")}</div>${secondary.length ? `<details class="fold" data-detail="extra-quota"><summary data-focus="extra-quota">专项额度与额外用量</summary><div class="stack"><div class="dk-card quota">${secondary.map(quotaRow).join("")}</div><p class="dk-small dk-fg2">这些额度单独展示，不作为自动切换门限。</p></div></details>` : ""}`;
+        return `<div class="dk-card quota">${primary.map(quotaRow).join("")}</div>${secondary.length ? `<details class="dk-fold fold" data-detail="extra-quota"><summary data-focus="extra-quota">专项额度与额外用量</summary><div class="stack"><div class="dk-card quota">${secondary.map(quotaRow).join("")}</div><p class="dk-small dk-fg2">这些额度单独展示，不作为自动切换门限。</p></div></details>` : ""}`;
       }
       function pill(label, tone = "") {
         return `<span class="dk-badge${tone && " " + tone}">${attr(label)}</span>`;
@@ -665,7 +657,7 @@
 <div class="account-head"><div><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="marks">${ac.live ? pill("当前账号", "accent") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div>
 <div class="marks">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "dk-btn" : "dk-btn soft") : ""}${forget ? `<details class="menu" data-detail="account-more"><summary class="dk-btn icon" aria-label="此账号的更多操作" title="更多" data-focus="account-more">${icon("dots")}</summary><div class="dk-menu"><button class="dk-menu-item danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div></div>
 ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === "expired" ? loginGuidance(tool, "重新登录", "dk-btn soft") : ""}${!capability(tool, "switch").available ? `<p class="dk-small dk-fg2">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}
-<details class="fold" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="stack"><dl class="dk-kv"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
+<details class="dk-fold fold" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="stack"><dl class="dk-kv"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
       }
       // Outer navigation and account buttons keep their identity across observations.
       // Only changed detail content is replaced; focus and disclosure state survive it.
@@ -762,6 +754,8 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         $("refreshState").setAttribute("aria-label", $("refreshState").title);
         $("refreshState").setAttribute("aria-busy", refreshing);
         const el = $("connection");
+        // Without any state the page itself says why.
+        const told = !state.overview && state.view !== "environments";
         const show = (text) => patchHTML(el, `<span class="dk-dot ${state.fatal ? "danger" : state.online ? "ok" : state.connecting ? "" : "danger"}"></span>${attr(text)}`);
         if (state.controlPlane) {
           const env = state.environments.find((entry) => entry.id === state.envID);
@@ -769,15 +763,13 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           show(state.fatal ? "环境不可用" : !state.controlHealthy
             ? state.catalogRequest ? "正在读取状态" : "控制面连接中断" : status);
           el.title = snapshotTime(env?.snapshot);
-          const reason = state.fatal || state.controlError || state.connectionError;
+          const reason = told ? "" : state.fatal || state.controlError || state.connectionError;
           setNotice($("globalNotice"), [reason, snapshotTime(env?.snapshot), note?.text].filter(Boolean).join(" · "), reason || note?.error ? "danger" : "");
           if (!reason && !note?.error) $("globalNotice").className = "foot";
           return;
         }
         show(state.fatal ? "实例不匹配" : state.online ? "已连接" : state.connecting ? "连接中" : "连接中断");
         el.title = state.lastRead ? "最近更新 " + fmtTime(state.lastRead) : "";
-        // Without any state the page itself says why.
-        const told = !state.overview && state.view !== "environments";
         setNotice($("globalNotice"), told ? "" : state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), "danger");
       }
       function environmentURL(env) {
@@ -1009,7 +1001,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         const cap = capability(tool, "auto_switch");
         patchHTML(
           $("toolSettings"),
-          `<details class="fold" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="stack"><div class="dk-card"><div class="dk-row"><span class="dk-row-main"><strong>自动切换</strong><small class="whole">${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</small></span><label class="dk-check"><span class="dk-small dk-fg2">${tool.enabled ? "已启用" : "已停用"}</span><input type="checkbox" class="dk-switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${tool.enabled ? "checked" : ""} ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}></label></div></div>${!["codex", "grok"].includes(tool.tool) ? loginGuidance(tool) : ""}<div><button class="dk-btn" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div id="diagnostics" hidden></div></div></details>`,
+          `<details class="dk-fold fold" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="stack"><div class="dk-card"><div class="dk-row"><span class="dk-row-main"><strong>自动切换</strong><small class="wrap">${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</small></span><label class="dk-check"><span class="dk-small dk-fg2">${tool.enabled ? "已启用" : "已停用"}</span><input type="checkbox" class="dk-switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${tool.enabled ? "checked" : ""} ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}></label></div></div>${!["codex", "grok"].includes(tool.tool) ? loginGuidance(tool) : ""}<div><button class="dk-btn" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div id="diagnostics" hidden></div></div></details>`,
         );
       }
       function probeFeedback(result, tool, id) {
@@ -1575,8 +1567,8 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           `<div class="dk-page narrow stack"><div class="dk-card dk-rows">${state.environments.map((env) => {
             const current = env.id === state.envID, stale = state.controlPlane && snapshotIsStale(env);
             const tone = state.controlPlane ? !env.snapshot?.overview ? "" : stale ? "warn" : "ok" : current && state.online ? "ok" : "";
-            return `<a class="dk-row" data-environment="${attr(env.id)}" data-focus="environment-row:${attr(env.id)}" href="${attr(environmentURL(env))}" ${current ? 'aria-current="true"' : ""}><span class="dk-dot ${tone}"></span><span class="dk-row-main"><strong>${attr(env.name || env.id)}</strong><small class="whole">${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : current ? state.online ? "当前环境 · 已连接" : state.connecting ? "当前环境 · 连接中" : "当前环境 · 连接中断" : "未连接"}</small></span></a>`;
-          }).join("")}</div><details class="fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
+            return `<a class="dk-row" data-environment="${attr(env.id)}" data-focus="environment-row:${attr(env.id)}" href="${attr(environmentURL(env))}" ${current ? 'aria-current="true"' : ""}><span class="dk-dot ${tone}"></span><span class="dk-row-main"><strong>${attr(env.name || env.id)}</strong><small class="wrap">${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : current ? state.online ? "当前环境 · 已连接" : state.connecting ? "当前环境 · 连接中" : "当前环境 · 连接中断" : "未连接"}</small></span></a>`;
+          }).join("")}</div><details class="dk-fold fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
         ui.tool = "environments";
         ui.accountNodes.clear();
       }
