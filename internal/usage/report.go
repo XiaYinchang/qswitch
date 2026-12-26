@@ -276,7 +276,7 @@ const (
 )
 
 func (s *Store) histories(ctx context.Context, q Query) (history, error) {
-	h := history{limits: []Limit{}, switches: []Switch{}}
+	h := history{accounts: []AccountHistory{}, limits: []Limit{}, switches: []Switch{}}
 	from, until, now := q.From.Unix(), q.Until.Unix(), q.Now.Unix()
 	since := map[Period]int64{
 		Hours: from, Day: from, "": from,
@@ -372,7 +372,7 @@ WHERE (ended_at=0 OR ended_at>=?) AND starts_at<? ORDER BY tool,account,win,star
 		if p == Week || p == Month {
 			w.Cycles = append(w.Cycles, unobserved(w.Cycles, c, length)...)
 			for _, e := range events {
-				if e.tool == tool && e.account == account && e.ts >= c.Start && (e.ts < c.End || c.Ended == cycleOpen) {
+				if !w.Side && e.tool == tool && e.account == account && e.ts >= c.Start && (e.ts < c.End || c.Ended == cycleOpen) {
 					if e.limit {
 						c.Limits++
 					} else {

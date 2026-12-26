@@ -273,6 +273,9 @@ func historyText(r usage.Report, days int, zone *time.Location) string {
 				fmt.Fprintf(&b, "%d 个周期平均用掉 %.0f%%，浪费 %.0f%%，用满 %d 个", w.Settled, w.Average, 100-w.Average, w.Full)
 			}
 			b.WriteString("\n")
+			if w.Side {
+				continue // --json and --csv have each of its periods
+			}
 			for _, c := range w.Cycles {
 				from, to := time.Unix(c.Start, 0).In(zone).Format("01-02"), "进行中"
 				if c.End > 0 {
@@ -298,7 +301,11 @@ func historyText(r usage.Report, days int, zone *time.Location) string {
 				if c.Switches > 0 {
 					notes = append(notes, fmt.Sprintf("切走 %d 次", c.Switches))
 				}
-				fmt.Fprintf(&b, "    %s – %s  %3.0f%%  %s\n", from, to, c.Used, strings.Join(notes, "，"))
+				fmt.Fprintf(&b, "    %s – %s  %3d%%", from, to, int(c.Used))
+				if len(notes) > 0 {
+					b.WriteString("  " + strings.Join(notes, "，"))
+				}
+				b.WriteString("\n")
 			}
 		}
 		b.WriteString("\n")

@@ -454,6 +454,13 @@ class GatewayIntegrationTest(unittest.TestCase):
                 self.assertEqual(status, 404)
                 self.assertNotIn("location", headers)
 
+    def test_usage_history_reaches_the_target_with_its_query(self):
+        for endpoint in ("usage?days=30&tz=Asia%2FShanghai", "usage/export?kind=tokens&format=csv"):
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.call("beta", endpoint)[0], 200)
+                self.assertEqual(self.backends["beta"].requests("/api/" + endpoint.split("?")[0])[-1]["path"], "/api/" + endpoint)
+        self.assertEqual(self.call("beta", "usage/other")[0], 404)
+
     def test_dropped_post_response_is_not_replayed(self):
         count = len(self.backends["beta"].requests("/api/capture"))
         status, headers, body = self.call("beta", "capture?fault=disconnect", method="POST", body="{}")
