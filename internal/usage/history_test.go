@@ -304,6 +304,16 @@ func TestLimitsHaveABeginningAndAnEnd(t *testing.T) {
 	if len(got) != 3 || got[0].From != start.Add(17*hour).Unix() || got[1].Until != start.Add(13*hour).Unix() || got[0].Running {
 		t.Fatalf("one after another: %+v", got)
 	}
+	// A window for a single model group does not hold the account up.
+	r, err := s.Report(ctx, Query{From: start, Until: start.Add(week), Zone: time.UTC, Now: start.Add(19 * hour), Tools: []string{"claude"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range r.Accounts[0].Windows {
+		if w.Window == "weekly_opus" && (!w.Side || len(w.Cycles) != 1 || w.Cycles[0].Limits != 0) {
+			t.Errorf("limits put down to a window that caused none: %+v", w)
+		}
+	}
 }
 
 func TestPastLimitsAreTakenOverOnce(t *testing.T) {

@@ -91,8 +91,8 @@ func TestDaysFollowTheReadersZone(t *testing.T) {
 	}
 	q := LastDays(7, at.Add(hour), time.UTC)
 	q.Tools = []string{"codex"}
-	if r, err := s.Report(ctx, q); err != nil || len(r.Days)+len(r.Models) != 0 {
-		t.Errorf("another tool: %v %+v", err, r.Days)
+	if r, err := s.Report(ctx, q); err != nil || len(r.Days)+len(r.Models) != 0 || r.Accounts == nil {
+		t.Errorf("another tool, without accounts: %v %+v %+v", err, r.Days, r.Accounts)
 	}
 }
 

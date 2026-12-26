@@ -83,8 +83,8 @@ func (a *App) withUsage(fn func(*usage.Store) error) {
 	a.logUsage(err)
 }
 
-// observeQuota adds a confirmed answer to the history, after everything that
-// switching depends on has been stored.
+// observeQuota adds a confirmed answer to the history, once the answer itself
+// has been stored for switching to go by.
 func (a *App) observeQuota(tool adapter.Tool, id string, r quota.Result, at time.Time) {
 	switch r.Class {
 	case quota.OK, quota.Soft, quota.Exhausted:
