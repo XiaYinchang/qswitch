@@ -26,7 +26,7 @@ func validateArguments(args []string) (adapter.Tool, error) {
 			return "", fmt.Errorf("unsupported run tool %q", rest[0])
 		}
 	}
-	allowed := map[string]bool{"capture": true, "list": true, "status": true, "doctor": true, "serve": true, "probe": true, "apply": true, "enable-auto": true, "disable-auto": true}
+	allowed := map[string]bool{"capture": true, "list": true, "status": true, "doctor": true, "serve": true, "probe": true, "apply": true, "enable-auto": true, "disable-auto": true, "usage": true, "history": true}
 	known := map[string]bool{"init": true, "sessions": true, "switch": true, "login": true, "forget": true, "web": true, "version": true, "--version": true}
 	if !allowed[cmd] && !known[cmd] {
 		return "", fmt.Errorf("unknown command %q", cmd)

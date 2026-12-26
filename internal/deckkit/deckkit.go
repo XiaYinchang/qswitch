@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,15 @@ type App struct {
 	// the owner. Search looks for text in what the tool keeps. Both may be nil.
 	Summary func(context.Context) (Summary, error)
 	Search  func(ctx context.Context, query string) ([]Hit, error)
+
+	// Days is what went on in the tool between two times, for the review of a day,
+	// a week or a month: what was finished, sent, read or travelled, oldest first,
+	// at most MaxDays lines. May be nil.
+	Days func(ctx context.Context, from, until time.Time) ([]Hit, error)
+
+	// Act does one of the Actions of an item, chosen on Deck's home page. The text
+	// of an error is shown to the owner. May be nil.
+	Act func(ctx context.Context, item, action string) (Done, error)
 
 	once   sync.Once
 	client *http.Client
@@ -83,6 +93,21 @@ type Item struct {
 	At     int64  `json:"at,omitempty"`     // Unix seconds: since when, or until when for a deadline
 	Due    bool   `json:"due,omitempty"`    // At is a deadline
 	Urgent bool   `json:"urgent,omitempty"` // somebody or something is held up by it
+
+	// What settles the item with one click and nothing to fill in.
+	Actions []Action `json:"actions,omitempty"`
+}
+
+// Action is something Act can do with an item.
+type Action struct {
+	ID    string `json:"id"`
+	Label string `json:"label"` // "已按期扣款"
+}
+
+// Done is what came of an action. Undo is the action that takes it back, if any.
+type Done struct {
+	Text string `json:"text"`
+	Undo string `json:"undo,omitempty"`
 }
 
 // Hit is one search result.
@@ -103,7 +128,8 @@ type Session struct {
 }
 
 // claims is the signed part of a token. Kind is "s" for a browser session in
-// App and "h" for a request of the hub to App.
+// App, "h" for a question of the hub to App, and "a" for something the owner does
+// in App from the hub.
 type claims struct {
 	Kind     string `json:"k"`
 	App      string `json:"a"`
@@ -185,8 +211,10 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET "+p+"signin", a.signIn)
 	m.HandleFunc("GET "+p+"callback", a.callback)
 	m.HandleFunc("POST "+p+"signout", a.signOut)
-	m.HandleFunc("GET "+p+"summary", a.forHub(a.summary))
-	m.HandleFunc("GET "+p+"search", a.forHub(a.search))
+	m.HandleFunc("GET "+p+"summary", a.forHub("h", a.summary))
+	m.HandleFunc("GET "+p+"search", a.forHub("h", a.search))
+	m.HandleFunc("GET "+p+"days", a.forHub("h", a.days))
+	m.HandleFunc("POST "+p+"act", a.forHub("a", a.act))
 	m.HandleFunc("GET "+p+"home", a.relay("GET", "home"))
 	m.HandleFunc("GET "+p+"find", a.relay("GET", "find"))
 	m.HandleFunc("POST "+p+"capture", a.relay("POST", "capture"))
@@ -405,11 +433,11 @@ func (a *App) remember(id string) *check {
 
 // --- What the hub asks for ----------------------------------------------------
 
-func (a *App) forHub(h http.HandlerFunc) http.HandlerFunc {
+func (a *App) forHub(kind string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || a.verify("h", token) == nil {
+		if !ok || a.verify(kind, token) == nil {
 			http.NotFound(w, r)
 			return
 		}
@@ -444,6 +472,38 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 		hits = append(hits, found...)
 	}
 	reply(w, http.StatusOK, map[string]any{"hits": hits})
+}
+
+// MaxDays is how many lines Deck takes of what a tool says about some days.
+const MaxDays = 200
+
+func (a *App) days(w http.ResponseWriter, r *http.Request) {
+	from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	until, e2 := strconv.ParseInt(r.URL.Query().Get("until"), 10, 64)
+	if a.Days == nil || e1 != nil || e2 != nil || until <= from {
+		http.NotFound(w, r)
+		return
+	}
+	lines, err := a.Days(r.Context(), time.Unix(from, 0), time.Unix(until, 0))
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"lines": append([]Hit{}, lines[:min(len(lines), MaxDays)]...)})
+}
+
+func (a *App) act(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Item, Action string }
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&req); err != nil || req.Item == "" || req.Action == "" || a.Act == nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "这件事要到工具里处理"})
+		return
+	}
+	done, err := a.Act(r.Context(), req.Item, req.Action)
+	if err != nil {
+		reply(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, done)
 }
 
 // relay passes a request of the switcher on to the hub, so the page only ever

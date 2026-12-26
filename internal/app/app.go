@@ -34,6 +34,7 @@ import (
 	"qswitch/internal/quota"
 	"qswitch/internal/secutil"
 	"qswitch/internal/state"
+	"qswitch/internal/usage"
 	"qswitch/internal/vault"
 )
 
@@ -76,6 +77,8 @@ type App struct {
 	Log       func(format string, args ...any)
 	logMu     sync.Mutex
 	switchLog map[adapter.Tool]string
+
+	usage usageState
 }
 
 func Open(userHome, dataDir string, keys secutil.KeyProvider, bins []string, n notify.Notifier, list func() ([]adapter.Proc, error)) (*App, error) {
@@ -134,6 +137,7 @@ func Open(userHome, dataDir string, keys secutil.KeyProvider, bins []string, n n
 		Host:           hostapp.Default(),
 		lastFP:         map[adapter.Tool][32]byte{},
 		captureRetryAt: map[adapter.Tool]time.Time{},
+		usage:          usageState{wanted: make(chan struct{}, 1)},
 	}
 	a.Adapters = map[adapter.Tool]adapter.Adapter{
 		adapter.Codex:       codex.Adapter{List: list},
@@ -149,6 +153,7 @@ func Open(userHome, dataDir string, keys secutil.KeyProvider, bins []string, n n
 }
 
 func (a *App) Close() error {
+	a.closeUsage()
 	if a.State != nil {
 		return a.State.Close()
 	}
@@ -240,6 +245,7 @@ func (a *App) Capture(tool adapter.Tool) (blobs []adapter.Blob, warn []adapter.W
 	if tool == adapter.Cursor {
 		p.Desync = desync
 	}
+	before := p.StableID
 	if id := liveCLIIdentity(blobs); id != "" && p.StableID != id {
 		p.StableID = id
 		p.Gen++
@@ -247,6 +253,7 @@ func (a *App) Capture(tool adapter.Tool) (blobs []adapter.Blob, warn []adapter.W
 	if err := a.State.SetPointer(p); err != nil {
 		return blobs, warn, err
 	}
+	a.recordSwitch(tool, before, p.StableID, usage.SwitchLogin)
 	if tool == adapter.ZCode {
 		after, err := a.liveFingerprint(tool)
 		if err != nil {
@@ -755,6 +762,7 @@ func (a *App) switchLocked(tool adapter.Tool, ref string, opts adapter.RestoreOp
 		WritebackRetries: 0,
 		Desync:           desync,
 	}
+	previous, _ := a.State.GetPointer(string(tool))
 	if err := a.State.SetPointer(p); err != nil {
 		if undo != nil {
 			err = errors.Join(err, undo())
@@ -762,7 +770,9 @@ func (a *App) switchLocked(tool adapter.Tool, ref string, opts adapter.RestoreOp
 		}
 		return err
 	}
+	reason := a.switchReason(tool, previous.StableID, p.StableID)
 	_ = a.State.ClearPending(string(tool))
+	a.recordSwitch(tool, previous.StableID, p.StableID, reason)
 	if relaunch != "" {
 		name := relaunch
 		relaunch = "" // One launch attempt; a failure is reported to the caller.
@@ -1126,6 +1136,7 @@ func (a *App) Ingest(tool adapter.Tool) error {
 		p.Desync = tool != adapter.Antigravity && len(blobs) > 1
 		_ = a.State.SetPointer(p)
 		_ = a.State.ClearPending(string(tool))
+		a.recordSwitch(tool, prevID, id, usage.SwitchLogin)
 		if added == 0 {
 			label := id
 			if ac, err := a.State.GetAccount(string(tool), id); err == nil {
@@ -1205,6 +1216,7 @@ func (a *App) ProbeLocal(tool adapter.Tool) {
 		_ = a.State.SetPlanHint(string(tool), p.StableID, quota.MergePlan(acc.PlanHint, r.Plan))
 	}
 	_ = a.State.LogQuota(string(tool), p.StableID, string(r.Class), r.Source, r.UsedPct, a.now())
+	a.observeLocalQuota(tool, p.StableID, r)
 	if r.Class == quota.Exhausted {
 		a.setCooling(string(tool), p.StableID, r.ResetsAt)
 		_ = lock.Close()
@@ -2074,6 +2086,7 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 		_ = a.State.SetPlanHint(string(tool), id, quota.MergePlan(acc.PlanHint, res.Plan))
 	}
 	_ = a.State.LogQuota(string(tool), id, string(res.Class), res.Source, res.UsedPct, now)
+	a.observeQuota(tool, id, res, now)
 	switch res.Class {
 	case quota.Exhausted:
 		a.setCooling(string(tool), id, res.ResetsAt)

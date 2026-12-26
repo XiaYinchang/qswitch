@@ -69,6 +69,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/environments", s.getEnvironments)
 	mux.HandleFunc("GET /api/session", s.getSession)
 	mux.HandleFunc("GET /api/overview", s.getOverview)
+	mux.HandleFunc("GET /api/usage", s.getUsage)
+	mux.HandleFunc("GET /api/usage/export", s.getUsageExport)
 	mux.HandleFunc("POST /api/report", s.postReportNow)
 	mux.HandleFunc("POST /api/capture", s.postCapture)
 	mux.HandleFunc("POST /api/probe", s.postProbe)
