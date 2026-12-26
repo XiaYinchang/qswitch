@@ -13,3 +13,8 @@ Match User @TUNNEL_USER@
     X11Forwarding no
     AllowAgentForwarding no
     PermitUserRC no
+    # Drop a dead tunnel within a minute. The client gives up after 90 seconds
+    # (ServerAliveInterval 30 x 3); if the gateway is slower than that, the old
+    # session still holds the port and every reconnect is refused.
+    ClientAliveInterval 15
+    ClientAliveCountMax 3
