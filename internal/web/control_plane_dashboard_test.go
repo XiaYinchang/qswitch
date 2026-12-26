@@ -71,7 +71,7 @@ func TestDashboardPortalCanRefreshMissingOrStaleReports(t *testing.T) {
  for(const missing of [true,false]){
   const catalog=controlCatalog();catalog.environments[1].snapshot=report(B,100,true,missing?null:overview(B));
   await startPortal(catalog);await switchEnvironment(B);assert.equal(canWrite(),false);assert.equal(canRefreshReport(),true);assert.equal($('refreshState').disabled,false);
-  if(missing)assert($('root').innerHTML.includes('等待节点上报'));else assert($('accountDetail').innerHTML.includes('beta@example.test'));
+  if(missing){assert($('root').innerHTML.includes('等待节点上报'));assert($('root').innerHTML.includes('尚未收到此节点的状态'));assert.equal($('globalNotice').hidden,true,'the page already says why')}else assert($('accountDetail').innerHTML.includes('beta@example.test'));
   const calls=[];setFetch(async(path,opts)=>{calls.push({path,method:opts.method});if(opts.method==='POST'){assert.equal(path,entries[1].api_base+'report');assert.equal(opts.headers['X-Qswitch-Instance'],B);return response({instance:info(B),reported:true,observed_at:200})}assert.equal(path,'api/environments');return response(controlCatalog(200))});
   await assert.rejects(api('api/switch',{method:'POST',body:{}}));assert.equal(calls.length,0,'only the exact report collection action may bypass stale-data gating');
   assert.equal(await refreshReportedSnapshot(),true);assert.deepEqual(calls.map(c=>c.method),['POST','GET']);assert.equal(state.instance.id,B);assert.equal(state.lastRead,201);assert.equal(canWrite(),true);

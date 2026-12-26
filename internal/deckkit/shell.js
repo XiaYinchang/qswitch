@@ -348,6 +348,23 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     open();
   });
 
+  // A phone shows the first entries of the navigation at the foot of the screen.
+  // 更多 (dk-more) lists the others, which are still in the page, and presses them.
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('.dk-more')) return;
+    const rest = [...document.querySelectorAll('.dk-side :is(.dk-nav-item, .dk-nav-title)')]
+      .filter((n) => !n.matches('.dk-more') && !n.offsetParent && !n.closest('[hidden]'))
+      .filter((n, i, all) => n.matches('.dk-nav-item') || all[i + 1]?.matches('.dk-nav-item'));
+    const sheet = el('dialog', { className: 'dk-dialog small', 'aria-label': '更多', onclose: () => sheet.remove(), onclick: (ev) => { if (ev.target === sheet) sheet.close(); } }, el('div', {}, rest.map((n) => {
+      const copy = n.cloneNode(true);
+      copy.removeAttribute('id');
+      if (n.matches('.dk-nav-item')) copy.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); sheet.close(); n.click(); });
+      return copy;
+    })));
+    document.body.append(sheet);
+    sheet.showModal();
+  });
+
   // Have the list at hand before it is asked for.
   setTimeout(() => { if (!home && !homeError) load(0); }, 1200);
 

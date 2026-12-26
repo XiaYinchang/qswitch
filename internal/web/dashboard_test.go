@@ -139,12 +139,13 @@ func TestDashboardAutoConfigurationAndEffectiveState(t *testing.T) {
  state.instance={id:'fixture-a'};state.trustedID='fixture-a';state.online=true;
  const tool={tool:'antigravity',enabled:true,auto:false,auto_reason:'全局自动切换已关闭；仅开启此工具不会开启全局开关',capabilities:{auto_switch:{available:true}}};
  state.overview={tools:[tool]};renderToolSettings(tool);
- assert($('toolSettings').innerHTML.includes('aria-checked="true"'));assert($('toolSettings').innerHTML.includes('已启用'));
+ const on=()=>/<input[^>]+role="switch"[^>]+data-act="auto"[^>]* checked[ >]/.test($('toolSettings').innerHTML);
+ assert(on());assert($('toolSettings').innerHTML.includes('已启用'));
  let sent,feedback;mutate=async(t,label,path,body,done)=>{sent=body;feedback=done({tools:[{tool:t,enabled:false,auto:false}]})};
  const button={disabled:false,dataset:{act:'auto',tool:'antigravity'}};
  await onClick({target:{closest:s=>s==='[data-act]'?button:null}});
  assert.equal(sent.enabled,false);assert(feedback.includes('已停用'));
- tool.enabled=false;renderToolSettings(tool);assert($('toolSettings').innerHTML.includes('aria-checked="false"'));
+ tool.enabled=false;renderToolSettings(tool);assert(!on());assert($('toolSettings').innerHTML.includes('已停用'));
  mutate=async(t,label,path,body,done)=>{sent=body;feedback=done({tools:[{...tool,enabled:true}]})};
  await onClick({target:{closest:s=>s==='[data-act]'?button:null}});
  assert.equal(sent.enabled,true);assert(feedback.includes('已启用，尚未生效'));assert(feedback.includes('全局自动切换已关闭'));assert(!feedback.includes('已启用并生效'));
@@ -172,7 +173,7 @@ func TestDashboardUnavailableAutoCanStillBeDisabled(t *testing.T) {
 	dashboardScript(t, `
 state.instance={id:'fixture-a'};state.trustedID='fixture-a';state.online=true;
 const tool={tool:'cursor',enabled:true,auto:false,capabilities:{auto_switch:{available:false,reason:'当前平台不可用'}}};
-const toggle=()=>{renderToolSettings(tool);return $('toolSettings').innerHTML.match(/<button[^>]+data-act="auto"[^>]*>/)[0]};
+const toggle=()=>{renderToolSettings(tool);return $('toolSettings').innerHTML.match(/<input[^>]+data-act="auto"[^>]*>/)[0]};
 assert(!toggle().includes('disabled'));tool.enabled=false;assert(toggle().includes('disabled'));
 tool.enabled=true;state.online=false;assert(toggle().includes('disabled'));state.online=true;state.operations.set(operationKey('cursor'),{label:'查询'});assert(toggle().includes('disabled'));
 `)
@@ -213,6 +214,30 @@ tools[3].accounts=[{stable_id:'bot'}];acceptOverview({instance,tools});renderNav
 tools[1].accounts=[];tools[3].accounts=[];acceptOverview({instance,tools});renderNavigation();assert.equal(state.view,'claude');assert.deepEqual([...ui.navNodes.keys()],['claude']);
 tools[4].accounts=[];acceptOverview({instance,tools});renderNavigation();assert.equal(state.view,'');assert.equal($('toolNav').children.length,0);assert.equal(normalizedView('antigravity'),'');
 state.view='environments';acceptOverview({instance,tools});assert.equal(state.view,'environments');
+`)
+}
+
+func TestDashboardPhoneBarKeepsFourEntries(t *testing.T) {
+	dashboardScript(t, `
+state.instance={id:'fixture-a',name:'Fixture'};state.trustedID='fixture-a';state.online=true;
+const watch=(node)=>{node.more=false;node.setAttribute=(k)=>{if(k==='data-more')node.more=true};node.removeAttribute=(k)=>{if(k==='data-more')node.more=false};return node};
+const create=document.createElement;document.createElement=()=>watch(create());watch($('addAccount'));
+const show=(...names)=>{state.overview={tools:names.map(tool=>({tool,accounts:[{stable_id:tool}]}))};renderNavigation();return [...names.map(name=>ui.navNodes.get(name)),$('addAccount')].map(node=>node.more)};
+assert.deepEqual(show('grok'),[false,false]);
+assert.deepEqual(show('codex','grok','cursor'),[false,false,false,false]);
+assert.deepEqual(show('codex','grok','cursor','claude','kimi'),[false,false,false,false,true,true]);
+assert.deepEqual(show('claude','kimi'),[false,false,false],'an entry that moves up returns to the bar');
+`)
+}
+
+func TestDashboardAddAccountIsOfferedForEveryToolThatTakesAccounts(t *testing.T) {
+	dashboardScript(t, `
+state.instance={id:'fixture-a',name:'Fixture',managed_tools:['codex','antigravity','cursor','grokbot']};state.trustedID='fixture-a';state.online=true;
+const accounts=[{stable_id:'one'}],login={login:{available:true}};
+state.overview={tools:[{tool:'codex',accounts,capabilities:login},{tool:'antigravity',accounts},{tool:'grokbot',derived_from:'cursor',accounts},{tool:'claude',accounts}]};
+const main=(view)=>{state.view=view;render();return ($('toolActions').innerHTML.match(/<button class="dk-btn primary" data-act="([^"]+)"/)||[])[1]};
+assert.equal(main('codex'),'login');assert.equal(main('antigravity'),'add-account');
+assert.equal(main('grokbot'),undefined,'accounts of a derived tool are kept elsewhere');assert.equal(main('claude'),undefined,'not managed by this instance');
 `)
 }
 

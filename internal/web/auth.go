@@ -527,15 +527,21 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, status int, u
 	w.WriteHeader(status)
 	errLine := ""
 	if msg != "" {
-		errLine = `<p class="err" id="loginError" role="alert">` + html.EscapeString(msg) + `</p>`
+		errLine = `<p class="dk-notice danger" id="loginError" role="alert">` + html.EscapeString(msg) + `</p>`
 	}
-	viaDeck, focus := "", " autofocus"
+	viaDeck, focus, look, end := "", " autofocus", "dk-btn primary", ""
 	if d := s.deckFor(r); d != nil {
-		viaDeck = `<a class="deck" href="` + html.EscapeString(d.SignInPath(preserveNavigation(x.path("/"), query))) + `">用 Deck 登录</a>
-  <p class="or">或用密码登录</p>`
-		focus = ""
+		// The password is the way in while Deck cannot be reached: one press
+		// away, and in view when it has just been refused.
+		open := ""
+		if msg != "" {
+			open = " open"
+		}
+		viaDeck = `<a class="dk-btn primary" href="` + html.EscapeString(d.SignInPath(preserveNavigation(x.path("/"), query))) + `">用 Deck 登录</a>
+  <details` + open + `><summary>或用密码登录</summary>`
+		focus, look, end = "", "dk-btn", "</details>"
 	}
-	page := fmt.Sprintf(loginHTML, html.EscapeString(preserveNavigation(x.path("/login"), query)), html.EscapeString(user), errLine, viaDeck, focus)
+	page := fmt.Sprintf(loginHTML, html.EscapeString(preserveNavigation(x.path("/login"), query)), html.EscapeString(user), errLine, viaDeck, focus, look, end)
 	fmt.Fprint(w, strings.Replace(page, iconPlaceholder, iconLinks(x)+"\n"+themeLink(x), 1))
 }
 
@@ -543,25 +549,25 @@ const loginHTML = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>登录 · qswitch</title>
 <!-- qswitch-icons -->
-<style>
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--dk-side);color:var(--dk-fg);font:14px/1.5 var(--dk-font);-webkit-font-smoothing:antialiased}main{width:min(360px,100%%);padding:28px;border:1px solid var(--dk-line);border-radius:14px;background:var(--dk-bg)}.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.01em}.brand img{width:32px;height:32px}h1{font-size:14px;font-weight:500;color:var(--dk-fg2);margin:20px 0 16px}label{display:block;font-size:13px;color:var(--dk-fg2);margin-bottom:14px}input{display:block;width:100%%;margin-top:6px;padding:8px 11px;min-height:42px;border:1px solid var(--dk-line2);border-radius:var(--dk-radius);background:var(--dk-bg);color:var(--dk-fg);font:inherit;font-size:16px}input:focus{outline:2px solid var(--dk-accent);outline-offset:-1px;border-color:transparent}button,.deck{display:block;width:100%%;min-height:42px;padding:9px 12px;border:1px solid transparent;border-radius:var(--dk-radius);color:var(--dk-accent-fg);background:var(--dk-accent);font:inherit;font-weight:500;text-align:center;text-decoration:none;cursor:pointer}button:hover,.deck:hover{background:var(--dk-accent-hover)}.deck~form button{color:var(--dk-fg);background:var(--dk-bg);border-color:var(--dk-line2)}.deck~form button:hover{background:var(--dk-hover)}.or{display:flex;align-items:center;gap:12px;margin:20px 0 16px;color:var(--dk-fg3);font-size:12px}.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--dk-line)}:focus-visible{outline:2px solid var(--dk-accent);outline-offset:2px}.err{color:var(--dk-danger);font-size:13px;margin:0 0 14px;overflow-wrap:anywhere}
-</style>
 </head>
 <body>
-<main>
-  <div class="brand"><img src="favicon.svg" alt="" width="32" height="32">qswitch</div>
-  <h1>登录管理页面</h1>
+<main class="dk-login">
+<div>
+  <img src="favicon.svg" alt="">
+  <h1>登录 qswitch</h1>
   %[4]s
-  <form method="post" action="%[1]s">
-    <label>用户名<input name="user" value="%[2]s" autocomplete="username" autocapitalize="none" spellcheck="false" required%[5]s aria-describedby="loginError"></label>
-    <label>密码<input type="password" name="password" autocomplete="current-password" required aria-describedby="loginError"></label>
+  <form class="dk-form" method="post" action="%[1]s">
+    <label class="dk-field"><span>用户名</span><input class="dk-input" name="user" value="%[2]s" autocomplete="username" autocapitalize="none" spellcheck="false" required%[5]s aria-describedby="loginError"></label>
+    <label class="dk-field"><span>密码</span><input class="dk-input" type="password" name="password" autocomplete="current-password" required aria-describedby="loginError"></label>
     %[3]s
-    <button type="submit">登录</button>
+    <button class="%[6]s" type="submit">登录</button>
   </form>
+  %[7]s
+</div>
 </main>
 </body>
 </html>

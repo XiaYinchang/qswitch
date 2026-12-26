@@ -2,1134 +2,236 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>qswitch</title>
     <!-- qswitch-icons -->
     <style>
-      :root {
-        --bg: var(--dk-bg);
-        --side: var(--dk-side);
-        --surface: var(--dk-bg);
-        --raised: var(--dk-sunken);
-        --line: var(--dk-line);
-        --line2: var(--dk-line2);
-        --text: var(--dk-fg);
-        --muted: var(--dk-fg2);
-        --accent: var(--dk-accent-text);
-        --accent-bg: var(--dk-accent-soft);
-        --ok: var(--dk-ok);
-        --warn: var(--dk-warn);
-        --bad: var(--dk-danger);
-        --shadow: var(--dk-shadow);
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--text);
-        font: 14px/1.5 var(--dk-font);
-        -webkit-font-smoothing: antialiased;
-      }
-      button,
-      input {
-        font: inherit;
-      }
-      button,
-      a,
-      input,
-      summary {
-        touch-action: manipulation;
-      }
-      button,
-      a,
-      summary {
-        -webkit-tap-highlight-color: transparent;
-      }
-      button {
-        min-height: 34px;
-        border: 1px solid var(--line2);
-        border-radius: var(--dk-radius);
-        background: var(--bg);
-        color: var(--text);
-        padding: 6px 12px;
-        font-size: 13px;
-        cursor: pointer;
-      }
-      button:hover:not(:disabled) {
-        background: var(--dk-hover);
-      }
-      button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      button.primary {
-        background: var(--dk-accent);
-        border-color: transparent;
-        color: var(--dk-accent-fg);
-        font-weight: 500;
-      }
-      button.primary:hover:not(:disabled) {
-        background: var(--dk-accent-hover);
-      }
-      button.ghost:not(:hover) {
-        background: transparent;
-      }
-      button.danger {
-        color: var(--bad);
-      }
-      a {
-        color: var(--accent);
-        text-decoration: none;
-      }
-      a:hover {
-        text-decoration: underline;
-      }
-      :focus-visible {
-        outline: 2px solid var(--dk-accent);
-        outline-offset: 2px;
-      }
-      input {
-        min-width: 0;
-        width: 100%;
-        border: 1px solid var(--line2);
-        border-radius: var(--dk-radius);
-        padding: 8px 11px;
-        color: var(--text);
-        background: var(--bg);
-      }
-      h1,
-      h2,
-      h3,
-      p {
-        margin: 0;
-      }
-      h1 {
-        font-size: 18px;
-        letter-spacing: -0.01em;
-      }
-      h2 {
-        font-size: 16px;
-      }
-      h3 {
-        font-size: 14px;
-      }
-      small,
-      .muted {
-        color: var(--muted);
-      }
-      [hidden] {
-        display: none !important;
-      }
-      .skip {
-        position: fixed;
-        top: -60px;
-        left: 12px;
-        z-index: 30;
-        padding: 10px;
-        background: var(--surface);
-      }
-      .skip:focus {
-        top: 10px;
-      }
-      .topbar {
-        min-height: 56px;
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        padding: 9px 20px;
-        border-bottom: 1px solid var(--line);
-        background: var(--side);
-      }
-      .brand {
-        display: flex;
-        gap: 9px;
-        align-items: center;
-        color: var(--text);
-        font-size: 16px;
-        font-weight: 650;
-        letter-spacing: -0.01em;
-        flex-shrink: 0;
-      }
-      .brand:hover {
-        text-decoration: none;
-      }
-      .brand[data-deck]::after {
-        margin-left: -2px;
-      }
-      .brand img {
-        width: 26px;
-        height: 26px;
-      }
-      .environments {
-        display: flex;
-        gap: 4px;
-        flex-wrap: wrap;
-        min-width: 0;
-      }
-      .environment {
-        padding: 5px 10px;
-        border-radius: 7px;
-        color: var(--muted);
-        font-size: 13px;
-        overflow-wrap: anywhere;
-      }
-      .environment:hover {
-        background: var(--dk-hover);
-        text-decoration: none;
-      }
-      .environment[aria-current="page"] {
-        color: var(--text);
-        background: var(--dk-active);
-        font-weight: 500;
-      }
-      .top-actions {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-left: auto;
-        flex-shrink: 0;
-      }
-      .connection {
-        font-size: 12px;
-        color: var(--muted);
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
-      .connection::before {
-        content: "";
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: var(--muted);
-      }
-      .connection.online::before {
-        background: var(--ok);
-      }
-      .connection.offline::before {
-        background: var(--bad);
-      }
-      #logoutForm {
-        margin: 0;
-      }
-      .layout {
-        display: grid;
-        grid-template-columns: 196px minmax(0, 1fr);
-        min-height: calc(100vh - 57px);
-      }
-      .sidebar {
-        padding: 18px 12px;
-        border-right: 1px solid var(--line);
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
-        background: var(--side);
-      }
-      .nav-caption {
-        font-size: 12px;
-        color: var(--dk-fg3);
-        padding: 0 10px 8px;
-      }
-      .tool-nav {
-        display: grid;
-        gap: 2px;
-      }
-      .nav-add {
-        margin-top: 10px;
-        width: 100%;
-      }
-      .nav-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 6px 10px;
-        border-radius: var(--dk-radius);
-        color: var(--muted);
-        font-size: 13px;
-        min-height: 34px;
-      }
-      .nav-item:hover {
-        text-decoration: none;
-        background: var(--dk-hover);
-      }
-      .nav-item[aria-current="page"] {
-        color: var(--accent);
-        background: var(--accent-bg);
-        font-weight: 500;
-      }
-      .nav-count {
-        font-size: 12px;
-        font-weight: 400;
-        font-variant-numeric: tabular-nums;
-      }
-      .sidebar-bottom {
-        margin-top: auto;
-        display: grid;
-        gap: 10px;
-      }
-      .instance-meta {
-        font-size: 12px;
-        color: var(--dk-fg3);
-        padding: 0 10px;
-        overflow-wrap: anywhere;
-        white-space: pre-line;
-      }
-      .main {
-        min-width: 0;
-        padding: 24px 28px 40px;
-        max-width: 1500px;
-        width: 100%;
-        margin: 0 auto;
-      }
-      .page-heading {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 20px;
-        margin-bottom: 20px;
-      }
-      .heading-meta {
-        margin-top: 5px;
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .actions {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      .notice {
-        padding: 11px 14px;
-        border: 1px solid var(--line);
-        border-radius: var(--dk-radius);
-        background: var(--raised);
-        font-size: 13px;
-        margin-bottom: 16px;
-        overflow-wrap: anywhere;
-      }
-      .notice:empty {
-        display: none;
-      }
-      /* When all is well this only says how old the state is. */
-      #globalNotice:not(.error) {
-        padding: 0;
-        border: 0;
-        background: none;
-        color: var(--dk-fg3);
-        font-size: 12px;
-        margin-bottom: 12px;
-      }
-      .notice.error {
-        border-color: transparent;
-        background: var(--dk-danger-soft);
-        color: var(--bad);
-      }
-      .notice.warn {
-        border-color: transparent;
-        background: var(--dk-warn-soft);
-        color: var(--warn);
-      }
-      .tool-status {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin: 0 0 18px;
-      }
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        border-radius: 6px;
-        padding: 1px 7px;
-        font-size: 12px;
-        line-height: 19px;
-        color: var(--muted);
-        background: var(--dk-hover);
-        white-space: normal;
-      }
-      .pill.current {
-        color: var(--accent);
-        background: var(--accent-bg);
-      }
-      .pill.ok {
-        color: var(--ok);
-        background: var(--dk-ok-soft);
-      }
-      .pill.warn {
-        color: var(--warn);
-        background: var(--dk-warn-soft);
-      }
-      .pill.error {
-        color: var(--bad);
-        background: var(--dk-danger-soft);
-      }
-      .workspace {
-        display: grid;
-        grid-template-columns: minmax(220px, 29%) minmax(0, 1fr);
-        gap: 18px;
-        align-items: start;
-      }
-      .account-list {
-        display: grid;
-        gap: 6px;
-        min-width: 0;
-      }
-      .account-row {
-        width: 100%;
-        text-align: left;
-        min-width: 0;
-        padding: 11px 13px;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-      }
-      .account-row[aria-current="true"],
-      .account-row[aria-current="true"]:hover {
-        border-color: var(--dk-accent);
-        background: var(--accent-bg);
-      }
-      .account-name {
-        display: block;
-        font-weight: 600;
-        overflow-wrap: anywhere;
-      }
-      .account-row-meta {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 6px;
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .account-detail {
-        min-width: 0;
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 22px;
-      }
-      .mobile-back {
-        display: none;
-        margin-bottom: 14px;
-      }
-      .detail-heading {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 14px;
-        margin-bottom: 18px;
-      }
-      .identity {
-        min-width: 0;
-      }
-      .identity h2 {
-        overflow-wrap: anywhere;
-        line-height: 1.4;
-      }
-      .identity-meta {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-        margin-top: 8px;
-      }
-      .detail-actions {
-        display: flex;
-        gap: 7px;
-        flex-wrap: wrap;
-        align-items: start;
-        margin-bottom: 20px;
-      }
-      .more {
-        position: relative;
-      }
-      .more > summary {
-        list-style: none;
-        min-height: 34px;
-        padding: 6px 12px;
-        border: 1px solid var(--line2);
-        border-radius: var(--dk-radius);
-        cursor: pointer;
-        color: var(--muted);
-        font-size: 13px;
-      }
-      .more > summary:hover {
-        background: var(--dk-hover);
-      }
-      .more > summary::-webkit-details-marker {
-        display: none;
-      }
-      .more-menu {
-        position: absolute;
-        z-index: 3;
-        right: 0;
-        top: calc(100% + 5px);
-        padding: 5px;
-        border-radius: 10px;
-        background: var(--dk-raised);
-        box-shadow: var(--shadow);
-        min-width: 140px;
-      }
-      .more-menu button {
-        width: 100%;
-        text-align: left;
-        border: 0;
-      }
-      .quota-groups {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-      }
-      .quota-group {
-        min-width: 0;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 14px;
-      }
-      .quota-group header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 14px;
-      }
-      .quota-list {
-        display: grid;
-        gap: 16px;
-      }
-      .quota-row {
-        min-width: 0;
-      }
-      .quota-label {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 12px;
-        font-size: 13px;
-      }
-      .quota-label span:first-child {
-        overflow-wrap: anywhere;
-        min-width: 0;
-      }
-      .quota-value {
-        white-space: nowrap;
-        flex-shrink: 0;
-        font-variant-numeric: tabular-nums;
-      }
-      .bar {
-        height: 6px;
-        background: var(--dk-active);
-        border-radius: 8px;
-        margin: 7px 0;
-        overflow: hidden;
-      }
-      .bar i {
-        display: block;
-        height: 100%;
-        border-radius: 8px;
-        background: var(--ok);
-      }
-      .bar.empty {
-        padding: 0;
-        border: 0;
-        background: repeating-linear-gradient(
-          135deg,
-          var(--dk-active),
-          var(--dk-active) 4px,
-          transparent 4px,
-          transparent 8px
-        );
-      }
-      .reset-time {
-        font-size: 12px;
-        color: var(--dk-fg3);
-        overflow-wrap: anywhere;
-        font-variant-numeric: tabular-nums;
-      }
-      .quota-note {
-        font-size: 12px;
-        color: var(--muted);
-        margin-top: 14px;
-        overflow-wrap: anywhere;
-      }
-      .rule {
-        font-size: 12px;
-        color: var(--muted);
-        margin-top: 14px;
-      }
-      .rule strong {
-        color: var(--text);
-        font-weight: 500;
-      }
-      .details {
-        border-top: 1px solid var(--line);
-        padding-top: 14px;
-        margin-top: 20px;
-      }
-      .details > summary {
-        cursor: pointer;
-        color: var(--muted);
-        min-height: 30px;
-        font-size: 12px;
-      }
-      .details-content {
-        padding-top: 10px;
-        display: grid;
-        gap: 12px;
-      }
-      .details-content > button {
-        justify-self: start;
-      }
-      .facts {
-        display: grid;
-        grid-template-columns: 100px minmax(0, 1fr);
-        gap: 9px 12px;
-        font-size: 12px;
-        margin: 0;
-      }
-      .facts dt {
-        color: var(--muted);
-      }
-      .facts dd {
-        margin: 0;
-        overflow-wrap: anywhere;
-      }
-      .empty {
-        padding: 32px 24px;
-        border: 1px dashed var(--line);
-        border-radius: 12px;
-        display: grid;
-        gap: 12px;
-        justify-items: start;
-        color: var(--muted);
-        overflow-wrap: anywhere;
-      }
-      .empty strong {
-        color: var(--text);
-        font-weight: 500;
-      }
-      .tool-settings {
-        margin-top: 22px;
-        border-top: 1px solid var(--line);
-        padding-top: 16px;
-      }
-      .tool-settings > summary {
-        cursor: pointer;
-        font-size: 13px;
-        min-height: 32px;
-        color: var(--muted);
-      }
-      .settings-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 20px;
-        padding: 12px 0;
-      }
-      .setting-copy {
-        min-width: 0;
-      }
-      .setting-copy p {
-        font-size: 12px;
-        color: var(--muted);
-        margin-top: 4px;
-        overflow-wrap: anywhere;
-      }
-      .switch {
-        min-width: 72px;
-        flex-shrink: 0;
-      }
-      .switch[aria-checked="true"],
-      .switch[aria-checked="true"]:hover:not(:disabled) {
-        color: var(--accent);
-        border-color: transparent;
-        background: var(--accent-bg);
-      }
-      code {
-        font-family: var(--dk-mono);
-        overflow-wrap: anywhere;
-        font-size: 12px;
-      }
-      pre {
-        font: 12px/1.6 var(--dk-mono);
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        background: var(--raised);
-        padding: 14px;
-        border-radius: 8px;
-        margin: 0;
-      }
-      .command {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 10px 12px;
-        border-radius: 8px;
-        background: var(--raised);
-        width: 100%;
-        min-width: 0;
-      }
-      .command code {
-        min-width: 0;
-      }
-      .capability-note {
-        font-size: 12px;
-        color: var(--muted);
-        margin: 10px 0;
-        overflow-wrap: anywhere;
-      }
-      .environment-rows { display: grid; gap: 12px; }
-      .environment-row {
-        display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
-        padding: 16px; border: 1px solid var(--line); border-radius: 10px;
-        background: var(--surface);
-      }
-      .environment-row span { color: var(--muted); font-size: 13px; }
-      .field {
-        display: grid;
-        gap: 6px;
-        min-width: 0;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .settings-page {
-        max-width: 980px;
-      }
-      .diagnostics {
-        margin-top: 18px;
-      }
-      .status-line {
-        font-size: 12px;
-        color: var(--muted);
-        margin: 12px 0;
-      }
-      .icon-label {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .dialog {
-        border: 0;
-        border-radius: 14px;
-        background: var(--dk-raised);
-        color: var(--text);
-        box-shadow: var(--shadow);
-        padding: 24px;
-        width: min(460px, calc(100vw - 28px));
-        max-height: calc(100dvh - 36px);
-        overflow: auto;
-      }
-      .dialog::backdrop {
-        background: var(--dk-overlay);
-      }
-      .dialog h2 {
-        margin-bottom: 10px;
-      }
-      .dialog p {
-        font-size: 13px;
-        color: var(--muted);
-        margin: 10px 0;
-        overflow-wrap: anywhere;
-      }
-      .dialog .actions {
-        justify-content: flex-end;
-        margin-top: 20px;
-      }
-      #addAccountGuidance {
-        margin-top: 16px;
-      }
-      #addTool {
-        width: 100%;
-        min-height: 38px;
-        padding: 7px 32px 7px 11px;
-        border: 1px solid var(--line2);
-        border-radius: var(--dk-radius);
-        appearance: none;
-        background:
-          linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 17px) 55% / 5px 5px no-repeat,
-          linear-gradient(-45deg, transparent 50%, var(--muted) 50%) calc(100% - 12px) 55% / 5px 5px no-repeat,
-          var(--bg);
-        color: var(--text);
-        font: inherit;
-      }
-      .device-code-row {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-        margin: 18px 0;
-      }
-      .device-code {
-        font: 24px/1.4 var(--dk-mono);
-        letter-spacing: 0.07em;
-        padding: 11px 13px;
-        background: var(--raised);
-        border-radius: 9px;
-        min-width: 0;
-        flex: 1;
-        overflow-wrap: anywhere;
-        user-select: all;
-      }
-      .dialog .dialog-status {
-        color: var(--text);
-        min-height: 1.5em;
-      }
-      .dialog .dialog-status.error {
-        color: var(--bad);
-      }
-      .dialog .dialog-status.ok {
-        color: var(--ok);
-      }
-      .dialog a.button-link {
-        display: inline-flex;
-        min-height: 38px;
-        align-items: center;
-        justify-content: center;
-        padding: 7px 14px;
-        border-radius: var(--dk-radius);
-        color: var(--dk-accent-fg);
-        background: var(--dk-accent);
-        font-weight: 500;
-      }
-      .confirm-impact {
-        padding: 12px;
-        background: var(--raised);
-        border-radius: 8px;
-      }
-      .confirm-target {
-        font-weight: 600;
-        overflow-wrap: anywhere;
-      }
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-      }
-      @media (min-width: 1500px) {
-        .main {
-          padding-top: 34px;
-        }
-        .workspace {
-          grid-template-columns: 290px minmax(0, 1fr);
-        }
-      }
-      @media (max-width: 1100px) {
-        .topbar {
-          gap: 12px;
-          padding: 12px 18px;
-        }
-        .top-actions {
-          gap: 8px;
-        }
-        .layout {
-          grid-template-columns: 168px minmax(0, 1fr);
-        }
-        .sidebar {
-          padding: 18px 10px;
-        }
-        .main {
-          padding: 22px 20px;
-        }
-        .workspace {
-          grid-template-columns: 215px minmax(0, 1fr);
-          gap: 12px;
-        }
-        .account-detail {
-          padding: 18px;
-        }
-        .quota-groups {
-          grid-template-columns: 1fr;
-        }
-        .connection {
-          font-size: 11px;
-        }
-      }
-      @media (max-width: 760px) {
-        .topbar {
-          padding: 12px 16px;
-          gap: 12px;
-          flex-wrap: wrap;
-        }
-        .top-actions {
-          margin-left: auto;
-          gap: 8px;
-        }
-        .connection {
-          max-width: 90px;
-        }
-        .environments {
-          order: 3;
-          flex-basis: 100%;
-          gap: 3px;
-        }
-        .environment {
-          padding: 5px 9px;
-        }
-        .layout {
-          display: block;
-          min-height: 0;
-        }
-        .sidebar {
-          flex-flow: row wrap;
-          align-items: center;
-          gap: 8px;
-          padding: 10px 12px;
-          border-right: 0;
-          border-bottom: 1px solid var(--line);
-        }
-        .nav-caption,
-        .instance-meta {
-          display: none;
-        }
-        .sidebar > div {
-          display: contents;
-        }
-        .tool-nav {
-          flex-basis: 100%;
-          display: flex;
-          overflow: auto;
-          gap: 4px;
-          scrollbar-width: thin;
-          padding: 2px 0;
-        }
-        .nav-item {
-          flex-shrink: 0;
-          white-space: nowrap;
-          min-height: 38px;
-          padding: 7px 10px;
-        }
-        .nav-add {
-          width: auto;
-          margin-top: 0;
-        }
-        .main {
-          padding: 20px 16px 32px;
-        }
-        .page-heading {
-          gap: 12px;
-          flex-wrap: wrap;
-          margin-bottom: 16px;
-        }
-        .page-heading > .actions {
-          width: 100%;
-        }
-        .workspace {
-          grid-template-columns: minmax(0, 1fr);
-          gap: 14px;
-        }
-        .account-list {
-          max-height: 260px;
-          overflow-y: auto;
-          padding: 1px;
-        }
-        .account-row {
-          padding: 12px;
-        }
-        .account-name {
-          font-size: 13px;
-        }
-        .account-row-meta {
-          margin-top: 5px;
-        }
-        .account-detail {
-          padding: 17px;
-          scroll-margin-top: 12px;
-        }
-        .mobile-back {
-          display: inline-flex;
-          align-items: center;
-        }
-        .quota-groups {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-        }
-        .quota-group {
-          padding: 12px;
-        }
-        .quota-label {
-          gap: 7px;
-          font-size: 12px;
-        }
-        .quota-group h3 {
-          font-size: 13px;
-        }
-        .detail-actions {
-          gap: 7px;
-        }
-        .facts {
-          grid-template-columns: 76px minmax(0, 1fr);
-        }
-        button {
-          min-height: 40px;
-        }
-        .actions button,
-        .more > summary {
-          min-height: 44px;
-        }
-        .dialog {
-          padding: 22px 18px;
-        }
-        .top-actions button {
-          font-size: 12px;
-          padding: 7px 9px;
-        }
-        .setting-copy {
-          font-size: 13px;
-        }
-      }
-      @media (max-width: 420px) {
-        .quota-groups {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        .quota-group .quota-list {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 14px;
-        }
-        .quota-group header {
-          margin-bottom: 12px;
-        }
-        .detail-heading {
-          flex-wrap: wrap;
-        }
-        .connection {
-          display: none;
-        }
-        .topbar {
-          column-gap: 8px;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        * {
-          scroll-behavior: auto !important;
-          transition: none !important;
-        }
+      /* The frame and the controls are those of deck/theme.css, which the server
+         links above whether or not Deck is in use. Here is only what this page has
+         of its own. */
+      [hidden] { display: none !important; }
+      .icon { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+      .skip { position: fixed; top: -60px; left: 12px; z-index: 60; }
+      .skip:focus { top: 8px; }
+      .stack { display: flex; flex-direction: column; gap: 14px; }
+      .stack > :empty { display: none; }
+      .stack > .dk-btn:not(.large) { align-self: flex-start; }
+      .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .instance { padding: 6px 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
+      code { overflow-wrap: anywhere; }
+      #toolStatus, #toolActions { display: contents; }
+      #refreshState[aria-busy="true"] > svg { animation: dk-spin .9s linear infinite; }
+
+      /* The accounts on the left and one of them on the right, each scrolling by itself. */
+      .split { display: flex; height: 100%; }
+      .accounts { flex: none; width: 300px; overflow-y: auto; border-right: 1px solid var(--dk-line); }
+      .accounts .marks { margin-top: 3px; }
+      .detail { flex: 1; min-width: 0; overflow-y: auto; }
+      .account-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
+      .account-head > :first-child { flex: 1 1 260px; min-width: 0; }
+      .account-head h2 { margin-bottom: 4px; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+      #root > .dk-empty { height: 100%; }
+      /* How old the state is, along the foot of the page while all is well. */
+      .foot { order: 1; flex: none; padding: 5px 16px; border-top: 1px solid var(--dk-line); color: var(--dk-fg3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+      #globalNotice.dk-notice { flex: none; margin: 12px 16px; overflow-wrap: anywhere; }
+
+      .quota { display: grid; gap: 16px; padding: 14px 16px; }
+      .quota-label { display: flex; justify-content: space-between; gap: 12px; }
+      .quota-label > :first-child { min-width: 0; overflow-wrap: anywhere; }
+      .quota-label > :last-child { flex: none; font-weight: 500; }
+      .quota .dk-meter { margin: 6px 0 4px; }
+      .unknown { background: repeating-linear-gradient(135deg, var(--dk-active) 0 4px, transparent 4px 8px); }
+      .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+      .groups h3 { flex: 1; }
+
+      .fold { border-top: 1px solid var(--dk-line); }
+      .fold > .stack { padding: 4px 0 14px; }
+      #toolSettings > .fold, .fold + p { margin-top: -14px; }
+      /* kit?: a menu that hangs from its button, and an entry of it, or of the
+         navigation, that cannot be used now. */
+      .menu { position: relative; }
+      .menu > summary { list-style: none; }
+      .menu > summary::-webkit-details-marker { display: none; }
+      .menu > .dk-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; }
+      .dk-menu-item:disabled, .dk-nav-item:disabled { opacity: .5; pointer-events: none; }
+
+      .output { max-height: 60vh; margin: 0; padding: 12px; overflow: auto; border-radius: var(--dk-radius-l); background: var(--dk-sunken); line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .code-row { display: flex; align-items: center; gap: 10px; }
+      .device-code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--dk-radius-l); background: var(--dk-sunken); font: 24px/1.4 var(--dk-mono); letter-spacing: .07em; overflow-wrap: anywhere; user-select: all; }
+      .dialog-status { min-height: 20px; overflow-wrap: anywhere; }
+      .dialog-status.error { color: var(--dk-danger); }
+      .target { font-weight: 600; overflow-wrap: anywhere; }
+
+      /* .roomy gives way to .tight where the bar is short; .phone is for the phone only. */
+      @media (min-width: 961px) { .tight { display: none; } }
+      @media (max-width: 960px) { .roomy { display: none; } .accounts { width: 240px; } }
+      @media (min-width: 721px) { .phone { display: none; } }
+      @media (max-width: 720px) {
+        .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        /* kit?: a long name is cut in the bar as it is in the sidebar, and a count that
+           nobody waits for is not drawn like one of unread things. */
+        .dk-nav > .dk-nav-item > span:first-of-type { max-width: 100%; }
+        #toolNav > .dk-nav-item > .dk-count { background: var(--dk-line); color: var(--dk-fg2); }
+        #viewTitle { max-width: calc(100vw - 250px); }
+        .split { display: block; overflow-y: auto; }
+        .accounts { width: auto; max-height: 264px; border-right: 0; border-bottom: 1px solid var(--dk-line); }
+        .detail { overflow: visible; }
+        .groups .quota { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
     </style>
   </head>
   <body>
-    <a class="skip" href="#main">跳到账号管理</a>
-    <header class="topbar">
-      <a class="brand" id="brand" href="#" aria-label="qswitch 首页"
-        ><img src="favicon.svg" alt="" width="26" height="26" />qswitch</a
-      >
-      <nav class="environments" id="environmentNav" aria-label="环境"></nav>
-      <div class="top-actions">
-        <span class="connection" id="connection" role="status">正在连接</span
-        ><button
-          class="ghost"
-          data-act="refresh-state"
-          data-focus="refresh-state"
-          id="refreshState"
+    <svg hidden>
+      <symbol id="i-codex" viewBox="0 0 24 24"><path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5zM9 9.5l2.5 2.5L9 14.5M13 14.5h2.5" /></symbol>
+      <symbol id="i-grok" viewBox="0 0 24 24"><path d="M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15M4.5 19.5l15-15" /></symbol>
+      <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 4.5l14.5 6-6 2.5-2.5 6.5z" /></symbol>
+      <symbol id="i-grokbot" viewBox="0 0 24 24"><path d="M7 9h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM12 9V5M9.5 13v1.5M14.5 13v1.5" /></symbol>
+      <symbol id="i-devin" viewBox="0 0 24 24"><path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5" /></symbol>
+      <symbol id="i-zcode" viewBox="0 0 24 24"><path d="M6 6h12L6 18h12" /></symbol>
+      <symbol id="i-kimi" viewBox="0 0 24 24"><path d="M19.5 14.3A8 8 0 1 1 9.7 4.5a6.5 6.5 0 0 0 9.8 9.8z" /></symbol>
+      <symbol id="i-claude" viewBox="0 0 24 24"><path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16" /></symbol>
+      <symbol id="i-antigravity" viewBox="0 0 24 24"><path d="M12 4l7 15.5-7-4-7 4z" /></symbol>
+      <symbol id="i-account" viewBox="0 0 24 24"><path d="M12 4.5a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5M5 19.5c.7-3.2 3.5-5 7-5s6.3 1.8 7 5" /></symbol>
+      <symbol id="i-machine" viewBox="0 0 24 24"><path d="M6 4.5h12a2 2 0 0 1 2 2V10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 12h12a2 2 0 0 1 2 2v3.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2zM8 8.25h.01M8 15.75h.01" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9M16 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5" /></symbol>
+      <symbol id="i-signout" viewBox="0 0 24 24"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M9 12h11M16 8l4 4-4 4" /></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></symbol>
+      <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></symbol>
+    </svg>
+    <a class="skip dk-btn" href="#main">跳到账号管理</a>
+    <div class="dk-app fixed">
+      <aside class="dk-side">
+        <a class="dk-brand" id="brand" href="#" aria-label="qswitch 首页"
+          ><img src="favicon.svg" alt="" /><span>qswitch</span></a
         >
-          刷新状态
-        </button>
-        <form method="post" action="logout" id="logoutForm" hidden>
-          <button class="ghost" type="submit">退出</button>
-        </form>
-      </div>
-    </header>
-    <div class="layout">
-      <aside class="sidebar">
-        <div>
-          <p class="nav-caption">账号管理</p>
-          <nav class="tool-nav" id="toolNav" aria-label="工具"></nav>
+        <nav class="dk-nav" id="toolNav" aria-label="工具">
           <button
-            class="ghost nav-add"
+            class="dk-nav-item"
             id="addAccount"
             data-act="add-account"
             data-focus="add-account"
             disabled
           >
-            ＋ 添加账号
+            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg><span>添加账号</span>
           </button>
-        </div>
-        <div class="sidebar-bottom">
+          <button class="dk-nav-item dk-more" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-more" /></svg><span>更多</span>
+          </button>
+        </nav>
+        <nav class="dk-nav" id="environmentNav" aria-label="环境" hidden></nav>
+        <div class="dk-side-foot">
           <a
-            class="nav-item"
+            class="dk-nav-item"
             href="#environments"
             data-view="environments"
             data-focus="environment-settings"
-            >环境管理</a
+            ><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>环境管理</span></a
           >
-          <div class="instance-meta" id="instanceMeta"></div>
+          <form method="post" action="logout" id="logoutForm" hidden>
+            <button class="dk-nav-item" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#i-signout" /></svg><span>退出</span>
+            </button>
+          </form>
+          <div class="instance dk-small dk-fg3" id="instanceMeta"></div>
         </div>
       </aside>
-      <main class="main" id="main" tabindex="-1">
-        <div id="globalNotice" class="notice" role="alert" hidden></div>
-        <div id="root"></div>
+      <main class="dk-main" id="main" tabindex="-1">
+        <header class="dk-top">
+          <h1 class="dk-title cut" id="viewTitle">账号管理</h1>
+          <span class="dk-count" id="viewCount" hidden></span>
+          <div class="dk-filters">
+            <span class="dk-badge phone" id="environmentName" hidden></span>
+            <span class="dk-badge" id="connection" role="status">正在连接</span>
+            <span id="toolStatus"></span>
+          </div>
+          <div class="dk-actions">
+            <button
+              class="dk-btn ghost icon"
+              id="refreshState"
+              data-act="refresh-state"
+              data-focus="refresh-state"
+              aria-label="刷新状态"
+              title="刷新状态"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
+            </button>
+            <span id="toolActions"></span>
+          </div>
+        </header>
+        <div id="globalNotice" class="dk-notice" role="alert" hidden></div>
+        <div id="root" class="dk-scroll">
+          <div class="dk-empty"><span class="dk-spin"></span><span>正在读取状态</span></div>
+        </div>
       </main>
     </div>
     <dialog
-      class="dialog"
+      class="dk-dialog small"
       id="loginDlg"
       aria-labelledby="loginTitle"
       aria-describedby="loginHint"
     >
-      <h2 id="loginTitle">添加账号</h2>
-      <p id="loginHint"></p>
-      <div id="loginPicker" hidden>
-        <label class="field" for="addTool"
-          >工具<select id="addTool" data-focus="add-tool"></select
-        ></label>
-        <div id="addAccountGuidance"></div>
-      </div>
-      <div id="loginAuthorization">
-        <div class="device-code-row">
-          <output id="loginCode" class="device-code" aria-label="一次性授权代码"
-            >…</output
-          ><button id="copyLoginCode" data-act="copy-code" disabled>
-            复制
-          </button>
+      <header><h2 id="loginTitle">添加账号</h2></header>
+      <div class="stack">
+        <p id="loginHint" class="dk-fg2"></p>
+        <div id="loginPicker" class="stack" hidden>
+          <label class="dk-field"
+            ><span>工具</span><select class="dk-input" id="addTool" data-focus="add-tool"></select
+          ></label>
+          <div id="addAccountGuidance" class="stack"></div>
         </div>
-        <a
-          id="loginUrl"
-          class="button-link"
-          target="_blank"
-          rel="noopener noreferrer"
-          hidden
-          >打开官方授权页 ↗</a
-        >
-        <p id="loginExpiry"></p>
+        <div id="loginAuthorization" class="stack">
+          <div class="code-row">
+            <output id="loginCode" class="device-code" aria-label="一次性授权代码"
+              >…</output
+            ><button class="dk-btn" id="copyLoginCode" data-act="copy-code" disabled>
+              复制
+            </button>
+          </div>
+          <a
+            id="loginUrl"
+            class="dk-btn primary large"
+            target="_blank"
+            rel="noopener noreferrer"
+            hidden
+            >打开官方授权页 ↗</a
+          >
+          <p id="loginExpiry" class="dk-small dk-fg3 dk-num"></p>
+        </div>
+        <p
+          id="loginMsg"
+          class="dialog-status"
+          role="status"
+          aria-live="polite"
+        ></p>
       </div>
-      <p
-        id="loginMsg"
-        class="dialog-status"
-        role="status"
-        aria-live="polite"
-      ></p>
-      <div class="actions">
-        <button id="loginRetry" data-act="retry-login" hidden>
+      <footer>
+        <button class="dk-btn" id="loginRetry" data-act="retry-login" hidden>
           重新获取代码</button
-        ><button id="loginCancel" data-act="cancel-login">取消</button>
-      </div>
+        ><button class="dk-btn" id="loginCancel" data-act="cancel-login">取消</button>
+      </footer>
     </dialog>
     <dialog
-      class="dialog"
+      class="dk-dialog small"
       id="confirmDlg"
       aria-labelledby="confirmTitle"
       aria-describedby="confirmImpact"
     >
-      <h2 id="confirmTitle"></h2>
-      <div class="confirm-target" id="confirmTarget"></div>
-      <p id="confirmImpact" class="confirm-impact"></p>
-      <p id="confirmInstance"></p>
-      <div class="actions">
-        <button data-act="cancel-confirm" id="confirmCancel">取消</button
-        ><button data-act="accept-confirm" id="confirmAccept" class="primary">
+      <header><h2 id="confirmTitle"></h2></header>
+      <div class="stack">
+        <div class="target" id="confirmTarget"></div>
+        <p id="confirmImpact" class="dk-notice"></p>
+        <p id="confirmInstance" class="dk-fg2"></p>
+      </div>
+      <footer>
+        <button class="dk-btn" data-act="cancel-confirm" id="confirmCancel">取消</button
+        ><button class="dk-btn primary" data-act="accept-confirm" id="confirmAccept">
           确认
         </button>
-      </div>
+      </footer>
     </dialog>
     <script>
       // qswitch-ui-start
@@ -1226,6 +328,8 @@
             })[c],
         );
       const toolTitle = (tool) => toolNames[tool] || tool;
+      const icon = (name) =>
+        `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
       const actionTool = (tool) => (tool === "grokbot" ? "cursor" : tool);
       const toolView = (tool) =>
         (state.overview?.tools || []).find((t) => t.tool === tool);
@@ -1298,15 +402,9 @@
         const n = Number(value);
         return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
       }
-      function usedColor(value) {
+      function usedTone(value) {
         const p = clampPct(value);
-        return p == null
-          ? "transparent"
-          : p >= 100
-            ? "var(--bad)"
-            : p >= 80
-              ? "var(--warn)"
-              : "var(--ok)";
+        return p == null ? "unknown" : p >= 100 ? "danger" : p >= 80 ? "warn" : "ok";
       }
       function usedText(value) {
         const p = clampPct(value);
@@ -1422,10 +520,10 @@
       }
       function quotaRow(b) {
         if (b.class === "disabled")
-          return `<div class="quota-row"><div class="quota-label"><span>${attr(bucketLabel(b.id))}</span><span class="quota-value">当前不适用</span></div></div>`;
+          return `<div class="quota-label"><span>${attr(bucketLabel(b.id))}</span><span>当前不适用</span></div>`;
         const p = clampPct(b.used_pct),
           label = bucketLabel(b.id);
-        return `<div class="quota-row"><div class="quota-label"><span>${attr(label)}</span><span class="quota-value">${usedText(p)}</span></div><div class="bar${p == null ? " empty" : ""}" role="meter" aria-label="${attr(label)}" ${p == null ? 'aria-valuetext="用量未知"' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${usedText(p)}"`}><i style="width:${p ?? 0}%;background:${usedColor(p)}"></i></div><div class="reset-time">${b.resets_at ? "重置 " + attr(fmtTime(b.resets_at)) : "重置时间未知"}</div></div>`;
+        return `<div><div class="quota-label"><span>${attr(label)}</span><span class="dk-num">${usedText(p)}</span></div><div class="dk-meter ${usedTone(p)}" role="meter" aria-label="${attr(label)}" ${p == null ? 'aria-valuetext="用量未知"' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${usedText(p)}"`}><i style="width:${p ?? 0}%"></i></div><div class="dk-small dk-fg3 dk-num">${b.resets_at ? "重置 " + attr(fmtTime(b.resets_at)) : "重置时间未知"}</div></div>`;
       }
       function groupStatus(rows, ac) {
         if (rows.some(missingWindow)) return "信息不完整";
@@ -1438,17 +536,17 @@
         if (ac.class === subscriptionRequired) return "";
         let rows = quotaBuckets(ac);
         if (ac.tool === "antigravity")
-          return `<div class="quota-groups">${[
+          return `<div class="groups">${[
             ["Gemini", rows.slice(0, 2)],
             ["第三方模型", rows.slice(2)],
           ]
             .map(
               ([name, items]) =>
-                `<section class="quota-group" aria-label="${name}额度"><header><h3>${name}</h3><span class="pill">${groupStatus(items, ac)}</span></header><div class="quota-list">${items.map(quotaRow).join("")}</div></section>`,
+                `<section class="dk-card" aria-label="${name}额度"><header><h3>${name}</h3>${pill(groupStatus(items, ac))}</header><div class="quota">${items.map(quotaRow).join("")}</div></section>`,
             )
             .join(
               "",
-            )}</div><p class="rule"><strong>两组额度都耗尽</strong>才自动切换；单组耗尽时保留当前账号。</p>`;
+            )}</div><p class="dk-small dk-fg2"><strong>两组额度都耗尽</strong>才自动切换；单组耗尽时保留当前账号。</p>`;
         if (!rows.length)
           rows = [
             {
@@ -1462,15 +560,15 @@
         const extra = new Set(["weekly_sonnet", "weekly_opus", "extra_usage"]),
           primary = rows.filter((b) => !extra.has(b.id)),
           secondary = rows.filter((b) => extra.has(b.id));
-        return `<div class="quota-list">${primary.map(quotaRow).join("")}</div>${secondary.length ? `<details class="details" data-detail="extra-quota"><summary>专项额度与额外用量</summary><div class="quota-list details-content">${secondary.map(quotaRow).join("")}</div><p class="quota-note">这些额度单独展示，不作为自动切换门限。</p></details>` : ""}`;
+        return `<div class="dk-card quota">${primary.map(quotaRow).join("")}</div>${secondary.length ? `<details class="dk-fold fold" data-detail="extra-quota"><summary data-focus="extra-quota">专项额度与额外用量</summary><div class="stack"><div class="dk-card quota">${secondary.map(quotaRow).join("")}</div><p class="dk-small dk-fg2">这些额度单独展示，不作为自动切换门限。</p></div></details>` : ""}`;
       }
       function pill(label, tone = "") {
-        return `<span class="pill ${tone}">${attr(label)}</span>`;
+        return `<span class="dk-badge${tone && " " + tone}">${attr(label)}</span>`;
       }
       function accountStatus(ac) {
         const cls = quotaClass(ac);
         if (ac.class === subscriptionRequired) return pill("需要订阅", "warn");
-        if (ac.class === "expired") return pill("需要重新登录", "error");
+        if (ac.class === "expired") return pill("需要重新登录", "danger");
         if (partialAntigravity(ac)) return pill("部分用量");
         if (ac.tool === "antigravity" && !ac.buckets?.length) return pill("额度未知");
         if (ac.quota_stale) return pill("历史额度");
@@ -1527,15 +625,15 @@
       }
       function commandHTML(command) {
         return command
-          ? `<div class="command"><code>${attr(command)}</code><button class="ghost" data-act="copy-command" data-command="${attr(command)}" aria-label="复制命令">复制</button></div>`
+          ? `<div class="dk-notice"><code class="dk-grow">${attr(command)}</code><button class="dk-btn small ghost" data-act="copy-command" data-command="${attr(command)}" aria-label="复制命令">复制</button></div>`
           : "";
       }
-      function actionButton(tool, key, label, act, id = "", extra = "") {
+      function actionButton(tool, key, label, act, id = "", look = "dk-btn") {
         const cap = capability(tool, key),
           disabled = !cap.available || !canWrite() || busy(tool.tool);
-        return `<button ${extra} data-act="${act}" data-tool="${attr(tool.tool)}" data-id="${attr(id)}" data-focus="${act}:${attr(id || tool.tool)}" ${disabled ? "disabled" : ""} ${!cap.available ? `title="${attr(cap.reason || "暂不可用")}"` : ""}>${label}</button>`;
+        return `<button class="${look}" data-act="${act}" data-tool="${attr(tool.tool)}" data-id="${attr(id)}" data-focus="${act}:${attr(id || tool.tool)}" ${disabled ? "disabled" : ""} ${!cap.available ? `title="${attr(cap.reason || "暂不可用")}"` : ""}>${label}</button>`;
       }
-      function loginGuidance(tool, label = "添加账号") {
+      function loginGuidance(tool, label = "添加账号", look = "dk-btn primary") {
         const cap = capability(tool, "login");
         if (["codex", "grok"].includes(tool.tool) && cap.available)
           return actionButton(
@@ -1544,17 +642,22 @@
             label,
             "login",
             "",
-            'class="primary"',
+            look,
           );
         return (
           commandHTML(cap.command || capability(tool, "run").command) +
-          `<p class="capability-note">${attr(cap.reason || (tool.tool === "antigravity" ? "在 Antigravity App 或原生 CLI 中登录，账号会自动收录。" : "先在官方客户端登录，再收录当前账号。"))}</p>`
+          `<p class="dk-small dk-fg2">${attr(cap.reason || (tool.tool === "antigravity" ? "在 Antigravity App 或原生 CLI 中登录，账号会自动收录。" : "先在官方客户端登录，再收录当前账号。"))}</p>`
         );
       }
       function accountHTML(ac, tool) {
         const readOnly = Boolean(tool.derived_from || ac.derived || ac.desktop);
         const cls = quotaClass(ac);
-        return `<button class="ghost mobile-back" data-act="back-to-accounts" data-focus="back-to-accounts">← 返回账号列表</button><div class="detail-heading"><div class="identity"><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="identity-meta">${ac.live ? pill("当前账号", "current") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div></div><div class="detail-actions">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "" : 'class="primary"') : ""}${!ac.live && !ac.derived && !tool.derived_from ? `<details class="more" data-detail="account-more"><summary aria-label="此账号的更多操作" data-focus="account-more">更多</summary><div class="more-menu"><button class="danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div>${bucketHTML(ac)}<p class="quota-note">${attr(quotaNote(ac))}</p>${cls === "expired" ? `<div class="details-content">${loginGuidance(tool, "重新登录")}</div>` : ""}${!capability(tool, "switch").available ? `<p class="capability-note">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}<details class="details" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="details-content"><dl class="facts"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
+        const forget = !ac.live && !ac.derived && !tool.derived_from;
+        return `<button class="dk-btn small phone" data-act="back-to-accounts" data-focus="back-to-accounts">${icon("back")}返回账号列表</button>
+<div class="account-head"><div><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="marks">${ac.live ? pill("当前账号", "accent") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div>
+<div class="marks">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "dk-btn" : "dk-btn soft") : ""}${forget ? `<details class="menu" data-detail="account-more"><summary class="dk-btn icon" aria-label="此账号的更多操作" title="更多" data-focus="account-more">${icon("dots")}</summary><div class="dk-menu"><button class="dk-menu-item danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div></div>
+${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === "expired" ? loginGuidance(tool, "重新登录", "dk-btn soft") : ""}${!capability(tool, "switch").available ? `<p class="dk-small dk-fg2">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}
+<details class="dk-fold fold" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="stack"><dl class="dk-kv"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
       }
       // Outer navigation and account buttons keep their identity across observations.
       // Only changed detail content is replaced; focus and disclosure state survive it.
@@ -1578,11 +681,11 @@
           if (next && !next.disabled) next.focus({ preventScroll: true });
         }
       }
-      function setNotice(el, text, error = false) {
+      function setNotice(el, text, tone = "") {
         if (!el) return;
         el.textContent = text || "";
         el.hidden = !text;
-        el.className = "notice" + (error ? " error" : "");
+        el.className = "dk-notice" + (tone && " " + tone);
       }
       function message(tool, text, error = false) {
         state.messages.set(actionTool(tool), { text, error });
@@ -1592,7 +695,7 @@
         const el = $("toolMessage");
         if (el) {
           const value = state.messages.get(actionTool(state.view));
-          setNotice(el, value?.text, value?.error);
+          setNotice(el, value?.text, value?.error ? "danger" : "");
         }
         if ($("loginDlg").open && ui.login.mode === "picker") {
           const value = state.messages.get(actionTool(ui.login.tool));
@@ -1647,22 +750,27 @@
         if (state.controlPlane) updateSnapshotStatus();
         const refreshing = state.controlPlane ? state.reportRequests.has(state.envID) : state.connecting;
         $("refreshState").disabled = refreshing || (state.controlPlane && !canRefreshReport());
-        $("refreshState").textContent = refreshing ? "刷新中…" : "刷新状态";
+        $("refreshState").title = refreshing ? "刷新中…" : "刷新状态";
+        $("refreshState").setAttribute("aria-label", $("refreshState").title);
+        $("refreshState").setAttribute("aria-busy", refreshing);
         const el = $("connection");
-        el.className = "connection " + (state.online && !state.fatal ? "online" : "offline");
+        // Without any state the page itself says why.
+        const told = !state.overview && state.view !== "environments";
+        const show = (text) => patchHTML(el, `<span class="dk-dot ${state.fatal ? "danger" : state.online ? "ok" : state.connecting ? "" : "danger"}"></span>${attr(text)}`);
         if (state.controlPlane) {
           const env = state.environments.find((entry) => entry.id === state.envID);
           const status = snapshotState(env), note = state.reportMessages.get(state.envID);
-          el.textContent = state.fatal ? "环境不可用" : !state.controlHealthy
-            ? state.catalogRequest ? "正在读取状态" : "控制面连接中断" : status;
+          show(state.fatal ? "环境不可用" : !state.controlHealthy
+            ? state.catalogRequest ? "正在读取状态" : "控制面连接中断" : status);
           el.title = snapshotTime(env?.snapshot);
-          const reason = state.fatal || state.controlError || state.connectionError;
-          setNotice($("globalNotice"), [reason, snapshotTime(env?.snapshot), note?.text].filter(Boolean).join(" · "), Boolean(reason || note?.error));
+          const reason = told ? "" : state.fatal || state.controlError || state.connectionError;
+          setNotice($("globalNotice"), [reason, snapshotTime(env?.snapshot), note?.text].filter(Boolean).join(" · "), reason || note?.error ? "danger" : "");
+          if (!reason && !note?.error) $("globalNotice").className = "foot";
           return;
         }
-        el.textContent = state.fatal ? "实例不匹配" : state.online ? "已连接" : state.connecting ? "连接中" : "连接中断";
+        show(state.fatal ? "实例不匹配" : state.online ? "已连接" : state.connecting ? "连接中" : "连接中断");
         el.title = state.lastRead ? "最近更新 " + fmtTime(state.lastRead) : "";
-        setNotice($("globalNotice"), state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), true);
+        setNotice($("globalNotice"), told ? "" : state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), "danger");
       }
       function environmentURL(env) {
         const url = new URL(location.href);
@@ -1674,16 +782,24 @@
         if (state.envID) logout.searchParams.set("env", state.envID);
         if (state.gateway?.id) logout.searchParams.set("expected_instance", state.gateway.id);
         $("logoutForm").action = logout.pathname + logout.search;
+        const several = state.environments.length > 1;
+        $("environmentNav").hidden = $("environmentName").hidden = !several;
         patchHTML(
           $("environmentNav"),
-          state.environments.map((env) =>
-            `<a class="environment" data-environment="${attr(env.id)}" href="${attr(environmentURL(env))}" ${env.id === state.envID ? 'aria-current="page"' : ""}>${attr(env.name || env.id)}</a>`,
+          '<div class="dk-nav-title">环境</div>' + state.environments.map((env) =>
+            `<a class="dk-nav-item" data-environment="${attr(env.id)}" data-focus="environment:${attr(env.id)}" href="${attr(environmentURL(env))}" ${env.id === state.envID ? 'aria-current="true"' : ""}>${icon("machine")}<span>${attr(env.name || env.id)}</span></a>`,
           ).join(""),
         );
         const selected = state.environments.find((env) => env.id === state.envID);
+        $("environmentName").textContent = selected?.name || state.envID;
         $("instanceMeta").textContent = state.instance
           ? `${state.instance.name} · ${state.instance.os || ""}\n${state.instance.version || ""}`
           : selected?.name || "";
+      }
+      // A phone has room for four entries at the foot of the screen; the rest is under 更多.
+      function placeInBar(node, index) {
+        if (index < 4) node.removeAttribute("data-more");
+        else node.setAttribute("data-more", "");
       }
       function renderNavigation() {
         const nav = $("toolNav"),
@@ -1694,7 +810,7 @@
           let node = ui.navNodes.get(t.tool);
           if (!node) {
             node = document.createElement("a");
-            node.className = "nav-item";
+            node.className = "dk-nav-item";
             node.href = "#" + encodeURIComponent(t.tool);
             node.dataset.view = t.tool;
             node.dataset.focus = "tool:" + t.tool;
@@ -1702,8 +818,9 @@
           }
           patchHTML(
             node,
-            `<span>${attr(toolTitle(t.tool))}</span><span class="nav-count">${(t.accounts || []).length}</span>`,
+            `${icon(toolNames[t.tool] ? t.tool : "account")}<span>${attr(toolTitle(t.tool)).replace("ChatGPT / ", '<span class="label">$&</span>')}</span><span class="dk-count">${(t.accounts || []).length}</span>`,
           );
+          placeInBar(node, index);
           node.setAttribute(
             "aria-current",
             state.view === t.tool ? "page" : "false",
@@ -1716,12 +833,20 @@
             node.remove();
             ui.navNodes.delete(key);
           }
+        placeInBar($("addAccount"), tools.length);
         document
           .querySelector('[data-view="environments"]')
           .setAttribute(
             "aria-current",
             state.view === "environments" ? "page" : "false",
           );
+      }
+      function renderHeading(title, count = "", status = "", actions = "") {
+        $("viewTitle").textContent = title;
+        $("viewCount").textContent = count;
+        $("viewCount").hidden = count === "";
+        patchHTML($("toolStatus"), status);
+        patchHTML($("toolActions"), actions);
       }
       function render() {
         if (state.overview) {
@@ -1741,11 +866,16 @@
         const tool = toolView(state.view),
           root = $("root");
         if (!tool) {
+          renderHeading(toolNames[state.view] || "账号管理");
+          const refresh = state.controlPlane && state.fatal ? ""
+            : `<button class="dk-btn" data-act="refresh-state" data-focus="empty-refresh" ${$("refreshState").disabled ? "disabled" : ""}>刷新状态</button>`;
           patchHTML(
             root,
             !state.online
-              ? `<div class="empty"><strong>${state.controlPlane && !state.fatal ? "等待节点上报" : state.connecting ? "正在读取状态" : "环境不可用"}</strong><p>${attr(state.fatal || state.connectionError || (state.connecting ? "正在读取状态，请稍候。" : "请刷新状态重试。"))}</p></div>`
-              : `<div class="empty"><strong>尚未添加账号</strong>${addableTools().length ? `<p>添加此环境的账号后，工具会显示在这里。</p><button class="primary" data-act="add-account" data-focus="empty-add-account" ${!canWrite() ? "disabled" : ""}>添加账号</button>` : "<p>当前实例没有可添加账号的工具。</p>"}</div>`,
+              ? state.connecting && !state.controlPlane && !state.fatal
+                ? '<div class="dk-empty"><span class="dk-spin"></span><span>正在读取状态</span></div>'
+                : `<div class="dk-empty" role="alert"><strong>${state.controlPlane && !state.fatal ? "等待节点上报" : "环境不可用"}</strong><span>${attr(state.fatal || state.connectionError || "请刷新状态重试。")}</span>${refresh}</div>`
+              : `<div class="dk-empty"><strong>尚未添加账号</strong>${addableTools().length ? `<span>添加此环境的账号后，工具会显示在这里。</span><button class="dk-btn primary" data-act="add-account" data-focus="empty-add-account" ${!canWrite() ? "disabled" : ""}>${icon("plus")}添加账号</button>` : "<span>当前实例没有可添加账号的工具。</span>"}</div>`,
           );
           ui.tool = "";
           ui.accountNodes.clear();
@@ -1754,36 +884,47 @@
         if (ui.tool !== tool.tool || !$("accountList")) {
           root._html = null;
           root.innerHTML =
-            '<div id="toolHeading"></div><div id="toolStatus"></div><div id="toolMessage" class="notice" role="status" aria-live="polite" hidden></div><div id="toolProblem" class="notice warn" role="status" hidden></div><div class="workspace" id="workspace"><div class="account-list" id="accountList" aria-label="已收录账号"></div><article class="account-detail" id="accountDetail" aria-labelledby="accountTitle"></article></div><div id="emptyAccounts"></div><div id="toolSettings"></div>';
+            '<div class="split" id="workspace"><div class="accounts dk-rows" id="accountList" role="group" aria-label="已收录账号"></div><div class="detail"><div class="dk-page narrow stack"><div id="toolMessage" class="dk-notice" role="status" aria-live="polite" hidden></div><div id="toolProblem" class="dk-notice warn" role="status" hidden></div><div id="toolNotes" class="stack"></div><article class="stack" id="accountDetail" aria-labelledby="accountTitle"></article><div id="emptyAccounts"></div><div id="toolSettings"></div></div></div></div>';
           ui.tool = tool.tool;
           ui.accountNodes.clear();
         }
         const op = state.operations.get(operationKey(tool.tool));
         $("workspace").setAttribute("aria-busy", Boolean(op));
-        patchHTML(
-          $("toolHeading"),
-          `<div class="page-heading"><div><h1>${attr(toolTitle(tool.tool))}</h1><p class="heading-meta">${(tool.accounts || []).length} 个账号${op ? " · " + attr(op.label) : ""}</p></div><div class="actions">${actionButton(tool, "probe", "查询全部用量", "probe-tool")}${!tool.derived_from ? actionButton(tool, "capture", "收录当前账号", "capture") : ""}${["codex", "grok"].includes(tool.tool) && capability(tool, "login").available ? actionButton(tool, "login", "添加账号", "login", "", 'class="primary"') : ""}</div></div>${
-            tool.derived_from
-              ? `<p class="capability-note">使用 ${attr(toolTitle(tool.derived_from))} 账号；在此查询用量，账号在 ${attr(toolTitle(tool.derived_from))} 中管理。</p>`
-              : [
-                  ...new Set(
-                    ["capture", "probe"]
-                      .map((key) => capability(tool, key))
-                      .filter((cap) => !cap.available)
-                      .map((cap) => cap.reason)
-                      .filter(Boolean),
-                  ),
-                ]
-                  .map(
-                    (reason) =>
-                      `<p class="capability-note">${attr(reason)}</p>`,
-                  )
-                  .join("")
-          }`,
+        const unsure = tool.blockers_unavailable || tool.managed_unavailable || tool.session_error;
+        const extra = [
+          ["probe", "查询全部用量", "probe-tool"],
+          ...(tool.derived_from ? [] : [["capture", "收录当前账号", "capture"]]),
+        ];
+        renderHeading(
+          toolTitle(tool.tool),
+          (tool.accounts || []).length,
+          (op ? `<span class="dk-badge accent"><span class="dk-spin"></span>${attr(op.label)}</span>` : "") +
+            (tool.desync ? pill("客户端账号不一致", "danger") : "") +
+            (tool.pending_to ? pill("切换排队中", "warn") : "") +
+            (tool.derived_from
+              ? pill("只读用量")
+              : pill("自动切换 " + (tool.auto ? "开启" : "关闭"), tool.auto ? "accent" : "") +
+                pill(unsure ? "会话状态未知" : tool.busy ? "会话使用中" : "会话空闲", unsure || tool.busy ? "warn" : "")),
+          extra.map(([key, label, act]) => actionButton(tool, key, label, act, "", "dk-btn roomy")).join("") +
+            `<details class="menu tight" data-detail="tool-more"><summary class="dk-btn icon" aria-label="更多操作" title="更多操作" data-focus="tool-more">${icon("dots")}</summary><div class="dk-menu">${extra.map(([key, label, act]) => actionButton(tool, key, label, act, "", "dk-menu-item")).join("")}</div></details>` +
+            (["codex", "grok"].includes(tool.tool) && capability(tool, "login").available
+              ? actionButton(tool, "login", `${icon("plus")}<span class="label">添加账号</span>`, "login", "", "dk-btn primary")
+              : addableTools().includes(tool)
+                ? `<button class="dk-btn primary" data-act="add-account" data-focus="add-account-here" ${canWrite() ? "" : "disabled"}>${icon("plus")}<span class="label">添加账号</span></button>`
+                : ""),
         );
         patchHTML(
-          $("toolStatus"),
-          `<div class="tool-status">${tool.derived_from ? pill("只读用量") : pill("自动切换 " + (tool.auto ? "开启" : "关闭"), tool.auto ? "current" : "") + pill(tool.blockers_unavailable || tool.managed_unavailable || tool.session_error ? "会话状态未知" : tool.busy ? "会话使用中" : "会话空闲", tool.blockers_unavailable || tool.managed_unavailable || tool.session_error || tool.busy ? "warn" : "")}${tool.pending_to ? pill("切换排队中", "warn") : ""}${tool.desync ? pill("客户端账号不一致", "error") : ""}</div>`,
+          $("toolNotes"),
+          (tool.derived_from
+            ? [`使用 ${toolTitle(tool.derived_from)} 账号；在此查询用量，账号在 ${toolTitle(tool.derived_from)} 中管理。`]
+            : [...new Set(
+                ["capture", "probe"]
+                  .map((key) => capability(tool, key))
+                  .filter((cap) => !cap.available)
+                  .map((cap) => cap.reason)
+                  .filter(Boolean),
+              )]
+          ).map((note) => `<p class="dk-small dk-fg2">${attr(note)}</p>`).join(""),
         );
         renderMessage();
         const problem = [
@@ -1792,7 +933,7 @@
         ]
           .filter(Boolean)
           .join(" ");
-        setNotice($("toolProblem"), problem, Boolean(tool.capture_error));
+        setNotice($("toolProblem"), problem, tool.capture_error ? "danger" : "warn");
         const accounts = tool.accounts || [],
           keep = new Set();
         let selected = state.selected.get(tool.tool);
@@ -1806,7 +947,7 @@
           let row = ui.accountNodes.get(ac.stable_id);
           if (!row) {
             row = document.createElement("button");
-            row.className = "account-row";
+            row.className = "dk-row";
             row.dataset.act = "select-account";
             row.dataset.tool = tool.tool;
             row.dataset.id = ac.stable_id;
@@ -1815,8 +956,9 @@
           }
           patchHTML(
             row,
-            `<span class="account-name">${attr(accountLabel(ac))}</span><span class="account-row-meta">${ac.live ? pill("当前", "current") : ""}${ac.plan && ac.plan !== "-" ? `<span>${attr(ac.plan)}</span>` : ""}${accountStatus(ac)}</span>`,
+            `<span class="dk-row-main"><strong>${attr(accountLabel(ac))}</strong><span class="marks">${ac.live ? pill("当前", "accent") : ""}${ac.plan && ac.plan !== "-" ? `<small class="dk-fg3">${attr(ac.plan)}</small>` : ""}${accountStatus(ac)}</span></span>`,
           );
+          row.title = accountLabel(ac);
           row.setAttribute(
             "aria-current",
             ac.stable_id === selected ? "true" : "false",
@@ -1836,13 +978,13 @@
             ui.accountNodes.delete(id);
           }
         const ac = accounts.find((a) => a.stable_id === selected);
-        $("workspace").hidden = !ac;
+        $("accountList").hidden = $("accountDetail").hidden = !ac;
         $("emptyAccounts").hidden = Boolean(ac);
         if (ac) patchHTML($("accountDetail"), accountHTML(ac, tool));
         else
           patchHTML(
             $("emptyAccounts"),
-            `<div class="empty"><strong>${tool.derived_from ? "暂无用量记录" : "尚未收录账号"}</strong>${tool.derived_from ? `<p>在 ${attr(toolTitle(tool.derived_from))} 中添加并查询账号后，此处会显示 ${attr(toolTitle(tool.tool))} 用量。</p>` : loginGuidance(tool)}<p>${tool.derived_from ? "" : tool.tool === "antigravity" ? "登录完成后会自动核验并收录；页面出现账号后再登录下一个。" : "官方客户端登录后，使用“收录当前账号”添加到本机仓库。"}</p></div>`,
+            `<div class="dk-empty"><strong>${tool.derived_from ? "暂无用量记录" : "尚未收录账号"}</strong>${tool.derived_from ? `<p>在 ${attr(toolTitle(tool.derived_from))} 中添加并查询账号后，此处会显示 ${attr(toolTitle(tool.tool))} 用量。</p>` : loginGuidance(tool)}<p>${tool.derived_from ? "" : tool.tool === "antigravity" ? "登录完成后会自动核验并收录；页面出现账号后再登录下一个。" : "官方客户端登录后，使用“收录当前账号”添加到本机仓库。"}</p></div>`,
           );
         if (deletedFocus)
           ui.accountNodes.get(selected)?.focus({ preventScroll: true });
@@ -1852,14 +994,14 @@
         if (tool.derived_from) {
           patchHTML(
             $("toolSettings"),
-            `<div class="actions"><a class="environment" href="#${attr(tool.derived_from)}" data-view="${attr(tool.derived_from)}">管理 ${attr(toolTitle(tool.derived_from))} 账号</a></div>`,
+            `<div><a class="dk-btn" href="#${attr(tool.derived_from)}" data-view="${attr(tool.derived_from)}">管理 ${attr(toolTitle(tool.derived_from))} 账号</a></div>`,
           );
           return;
         }
         const cap = capability(tool, "auto_switch");
         patchHTML(
           $("toolSettings"),
-          `<details class="tool-settings" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="settings-row"><div class="setting-copy"><strong>自动切换</strong><p>${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</p></div><button class="switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" aria-checked="${Boolean(tool.enabled)}" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}>${tool.enabled ? "已启用" : "已停用"}</button></div>${!["codex", "grok"].includes(tool.tool) ? `<div class="details-content">${loginGuidance(tool)}</div>` : ""}<div class="actions"><button class="ghost" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div class="diagnostics" id="diagnostics" hidden></div></details>`,
+          `<details class="dk-fold fold" data-detail="tool-settings"><summary data-focus="tool-settings">${attr(toolTitle(tool.tool))} 设置与诊断</summary><div class="stack"><div class="dk-card"><div class="dk-row"><span class="dk-row-main"><strong>自动切换</strong><small class="wrap">${attr(tool.auto_reason || cap.reason || (tool.tool === "antigravity" ? "两组额度都耗尽且会话空闲时切换。" : "按此工具的额度与会话条件切换账号。"))}</small></span><label class="dk-check"><span class="dk-small dk-fg2">${tool.enabled ? "已启用" : "已停用"}</span><input type="checkbox" class="dk-switch" role="switch" aria-label="${attr(toolTitle(tool.tool))} 自动切换配置" data-act="auto" data-tool="${attr(tool.tool)}" data-focus="auto:${attr(tool.tool)}" ${tool.enabled ? "checked" : ""} ${!canWrite() || busy(tool.tool) || (!cap.available && !tool.enabled) ? "disabled" : ""}></label></div></div>${!["codex", "grok"].includes(tool.tool) ? loginGuidance(tool) : ""}<div><button class="dk-btn" data-act="diagnostics" data-tool="${attr(tool.tool)}" data-focus="diagnostics:${attr(tool.tool)}">查看诊断</button></div><div id="diagnostics" hidden></div></div></details>`,
         );
       }
       function probeFeedback(result, tool, id) {
@@ -2385,7 +1527,7 @@
         $("confirmInstance").textContent =
           "目标环境：" + (state.instance?.name || "");
         $("confirmAccept").textContent = label;
-        $("confirmAccept").className = danger ? "danger" : "primary";
+        $("confirmAccept").className = "dk-btn primary" + (danger ? " danger" : "");
         ui.confirm = { run, opener, context: requestContext(), focusKey: opener?.dataset?.focus };
         $("confirmDlg").showModal();
         $("confirmCancel").focus();
@@ -2420,10 +1562,13 @@
         }
       }
       function renderEnvironments() {
+        renderHeading("环境管理", state.environments.length || "");
         patchHTML($("root"),
-          `<div class="settings-page"><div class="page-heading"><h1>环境管理</h1></div><div class="environment-rows">${state.environments.map((env) =>
-            `<div class="environment-row"><a data-environment="${attr(env.id)}" href="${attr(environmentURL(env))}">${attr(env.name || env.id)}</a><span>${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : env.id === state.envID ? state.online ? "当前环境 · 已连接" : state.connecting ? "当前环境 · 连接中" : "当前环境 · 连接中断" : "未连接"}</span></div>`
-          ).join("")}</div><details class="details"><summary>当前实例信息</summary><div class="details-content"><dl class="facts"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
+          `<div class="dk-page narrow stack"><div class="dk-card dk-rows">${state.environments.map((env) => {
+            const current = env.id === state.envID, stale = state.controlPlane && snapshotIsStale(env);
+            const tone = state.controlPlane ? !env.snapshot?.overview ? "" : stale ? "warn" : "ok" : current && state.online ? "ok" : "";
+            return `<a class="dk-row" data-environment="${attr(env.id)}" data-focus="environment-row:${attr(env.id)}" href="${attr(environmentURL(env))}" ${current ? 'aria-current="true"' : ""}><span class="dk-dot ${tone}"></span><span class="dk-row-main"><strong>${attr(env.name || env.id)}</strong><small class="wrap">${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : current ? state.online ? "当前环境 · 已连接" : state.connecting ? "当前环境 · 连接中" : "当前环境 · 连接中断" : "未连接"}</small></span></a>`;
+          }).join("")}</div><details class="dk-fold fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
         ui.tool = "environments";
         ui.accountNodes.clear();
       }
@@ -2446,7 +1591,7 @@
         patchHTML(
           $("addAccountGuidance"),
           tool
-            ? `${loginGuidance(tool)}${!["codex", "grok"].includes(tool.tool) ? `<div class="actions">${actionButton(tool, "capture", "收录当前账号", "capture")}</div>${!capability(tool, "capture").available ? `<p class="capability-note">${attr(capability(tool, "capture").reason || "当前环境暂时无法收录此工具")}</p>` : ""}` : ""}`
+            ? `${loginGuidance(tool)}${!["codex", "grok"].includes(tool.tool) ? `<div>${actionButton(tool, "capture", "收录当前账号", "capture")}</div>${!capability(tool, "capture").available ? `<p class="dk-small dk-fg2">${attr(capability(tool, "capture").reason || "当前环境暂时无法收录此工具")}</p>` : ""}` : ""}`
             : "<p>当前实例没有可添加账号的工具。</p>",
         );
         renderMessage();
@@ -2629,7 +1774,7 @@
         const context = requestContext();
         state.selected.set(tool, id);
         render();
-        if (window.matchMedia?.("(max-width: 760px)")?.matches) {
+        if (window.matchMedia?.("(max-width: 720px)")?.matches) {
           requestAnimationFrame(() => {
             if (!isCurrent(context)) return;
             $("accountTitle")?.focus({ preventScroll: true });
@@ -2736,6 +1881,7 @@
                 el.hidden = false;
                 el.textContent = "";
                 const pre = document.createElement("pre");
+                pre.className = "output";
                 pre.textContent = r.diagnostics || "暂无诊断信息";
                 el.appendChild(pre);
               }
@@ -2832,7 +1978,7 @@
         } catch (e) {
           if (!isCurrent(context)) return;
           if (tool) message(tool, e.message, true);
-          else setNotice($("globalNotice"), e.message, true);
+          else setNotice($("globalNotice"), e.message, "danger");
           b.disabled = false;
         }
       }
@@ -2956,7 +2102,47 @@
       }
       // qswitch-ui-bootstrap
       window.deckCommands = deckCommands;
-      document.addEventListener("click", onClick);
+      const closeMenus = (keep) => {
+        for (const menu of document.querySelectorAll("details.menu[open]"))
+          if (menu !== keep) menu.open = false;
+      };
+      document.addEventListener("click", (event) => {
+        // The switch shows what the server confirmed, so the press alone must not move it.
+        if (event.target.closest(".dk-switch")) event.preventDefault();
+        closeMenus(event.target.closest(".dk-menu") ? null : event.target.closest("details.menu"));
+        void onClick(event);
+        // With Deck, its script answers 更多.
+        if (!window.deck && event.target.closest(".dk-more")) openMore();
+      });
+      document.addEventListener("keydown", (event) => {
+        const menu = event.key === "Escape" && document.querySelector("details.menu[open]");
+        if (!menu) return;
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      });
+      // kit?: 更多 on a phone, for a page that is used without Deck and so without its script.
+      function openMore() {
+        const sheet = document.createElement("dialog"), list = document.createElement("div");
+        sheet.className = "dk-dialog small";
+        sheet.setAttribute("aria-label", "更多");
+        for (const entry of document.querySelectorAll(".dk-side :is(.dk-nav-item, .dk-nav-title)")) {
+          if (entry.matches(".dk-more") || entry.offsetParent || entry.closest("[hidden]")) continue;
+          const copy = entry.cloneNode(true);
+          copy.removeAttribute("id");
+          copy.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            sheet.close();
+            entry.click();
+          });
+          list.append(copy);
+        }
+        sheet.append(list);
+        sheet.addEventListener("click", (event) => { if (event.target === sheet) sheet.close(); });
+        sheet.addEventListener("close", () => sheet.remove());
+        document.body.append(sheet);
+        sheet.showModal();
+      }
       document.addEventListener("change", (e) => {
         if (e.target.id === "addTool") {
           ui.login.tool = e.target.value;

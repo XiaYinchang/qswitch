@@ -113,6 +113,24 @@ func TestDashboardEnvironmentBootstrapURLsAndAuthentication(t *testing.T) {
 `)
 }
 
+func TestDashboardListsEnvironmentsOnlyWhenThereIsAChoice(t *testing.T) {
+	dashboardScript(t, environmentFixtures+`
+renderEnvironmentNav();
+for(const id of ['environmentNav','environmentName'])assert.equal($(id).hidden,false);
+assert($('environmentNav').innerHTML.includes('Beta'));assert.equal($('environmentName').textContent,'Alpha');
+state.environments=entries.slice(0,1);renderEnvironmentNav();
+for(const id of ['environmentNav','environmentName'])assert.equal($(id).hidden,true);
+`)
+}
+
+func TestDashboardSaysOnceWhyAnInstanceIsUnavailable(t *testing.T) {
+	dashboardScript(t, environmentFixtures+`
+disconnect('服务暂时不可用');
+assert($('root').innerHTML.includes('role="alert"'));assert($('root').innerHTML.includes('服务暂时不可用'));assert.equal($('globalNotice').hidden,true);
+state.view='environments';render();assert.equal($('globalNotice').hidden,false);assert($('globalNotice').textContent.includes('服务暂时不可用'));
+`)
+}
+
 func TestDashboardDirectEnvironmentAndInvalidCatalog(t *testing.T) {
 	dashboardScript(t, environmentFixtures+`
 (async()=>{
