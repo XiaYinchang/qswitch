@@ -56,6 +56,53 @@
       .menu > .dk-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; }
       .dk-menu-item:disabled, .dk-nav-item:disabled { opacity: .5; pointer-events: none; }
 
+      /* The usage page. kit?: .bars is the chart of Deck's review: one colour, one
+         measure, the numbers on touch. */
+      .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 12px; }
+      .pair > * { min-width: 0; }
+      .pair > .dk-section { margin: 0; }
+      .bars { margin: 0; padding: 12px 16px; border: 1px solid var(--dk-line); border-radius: var(--dk-radius-l); background: var(--dk-raised); }
+      .bars > figcaption { color: var(--dk-fg2); font-weight: 500; }
+      .bars-plot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 132px; padding-top: 22px; border-bottom: 1px solid var(--dk-line2); }
+      .bar { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; border-radius: 4px 4px 0 0; }
+      .bar > i { position: relative; width: min(24px, 100% - 2px); border-radius: 4px 4px 0 0; background: var(--dk-accent); }
+      .bar b { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); color: var(--dk-fg); font-size: 11px; line-height: 16px; font-style: normal; font-weight: 500; white-space: nowrap; }
+      .bar.first b { left: 0; transform: none; }
+      .bar.last b { right: 0; left: auto; transform: none; }
+      .bar:hover > i { background: var(--dk-accent-hover); }
+      .bar::after { content: attr(data-tip); position: absolute; z-index: 5; bottom: 100%; padding: 3px 8px; border-radius: var(--dk-radius); background: var(--dk-raised); box-shadow: var(--dk-shadow); color: var(--dk-fg); font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; display: none; }
+      .bar:is(:hover, :focus-visible)::after { display: block; }
+      .bar:is(:hover, :focus-visible) b { visibility: hidden; }
+      .bar.first::after { left: 0; }
+      .bar.last::after { right: 0; }
+      .bars-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-top: 4px; color: var(--dk-fg3); font-size: 11px; line-height: 16px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .bars-days > * { display: flex; justify-content: center; }
+      /* A window of an account fills up to 100%; what stays grey was paid for and not used. */
+      .cycles { padding: 0; border: 0; background: none; }
+      .cycles > figcaption { display: flex; justify-content: space-between; gap: 12px; }
+      .cycles > figcaption > :last-child { color: var(--dk-fg3); font-weight: 400; }
+      .cycles .bars-plot { position: relative; height: 64px; margin-top: 8px; padding-top: 0; }
+      .cycles .bar > span { display: flex; align-items: flex-end; width: min(24px, 100% - 2px); height: 100%; border-radius: 4px 4px 0 0; background: var(--dk-active); }
+      .cycles .bar i { width: 100%; border-radius: 4px 4px 0 0; background: var(--dk-accent); }
+      .cycles .bar:hover i { background: var(--dk-accent-hover); }
+      .cycles .bar.none > span { background: none; border: 1px dashed var(--dk-line2); border-bottom: 0; }
+      .cycles .bar.open i { opacity: .55; }
+      /* These tips are sentences: they get the width of the chart, not of a bar. */
+      .cycles .bar { position: static; }
+      .cycles .bar::after { left: 0; right: 0; width: fit-content; max-width: 100%; margin: 0 auto 2px; white-space: normal; }
+      .cycles .bar.first::after { margin-left: 0; }
+      .cycles .bar.last::after { margin-right: 0; }
+      .account-uses { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+      .account-uses > article { display: flex; flex-direction: column; min-width: 0; }
+      .account-uses header > div { flex: 1; min-width: 0; }
+      .account-uses .uses { display: grid; gap: 14px; flex: 1; align-content: start; padding: 14px 16px; }
+      .account-uses .uses > .dk-fold { margin: -8px 0; }
+      .rank { display: block; }
+      .rank > div { display: flex; align-items: baseline; gap: 12px; }
+      .rank > div > strong { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .rank > .dk-meter { margin: 6px 0 4px; }
+      .rank > .dk-meter > i { background: var(--dk-accent); }
+
       .output { max-height: 60vh; margin: 0; padding: 12px; overflow: auto; border-radius: var(--dk-radius-l); background: var(--dk-sunken); line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
       .code-row { display: flex; align-items: center; gap: 10px; }
       .device-code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--dk-radius-l); background: var(--dk-sunken); font: 24px/1.4 var(--dk-mono); letter-spacing: .07em; overflow-wrap: anywhere; user-select: all; }
@@ -100,6 +147,7 @@
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></symbol>
       <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6" /></symbol>
+      <symbol id="i-usage" viewBox="0 0 24 24"><path d="M5 19.5v-7M12 19.5v-15M19 19.5V9" /></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" /></symbol>
     </svg>
     <a class="skip dk-btn" href="#main">跳到账号管理</a>
@@ -109,6 +157,9 @@
           ><img src="favicon.svg" alt="" /><span>qswitch</span></a
         >
         <nav class="dk-nav" id="toolNav" aria-label="工具">
+          <a class="dk-nav-item" id="usageNav" href="#usage" data-view="usage" data-focus="usage-nav"
+            ><svg class="icon" aria-hidden="true"><use href="#i-usage" /></svg><span>用量</span></a
+          >
           <button
             class="dk-nav-item"
             id="addAccount"
@@ -168,6 +219,7 @@
         </div>
       </main>
     </div>
+    <div class="dk-toasts" id="toasts" role="status" aria-live="polite"></div>
     <dialog
       class="dk-dialog small"
       id="loginDlg"
@@ -270,6 +322,18 @@
         environments: [],
         lastRead: 0,
         connectionError: "",
+        usage: {
+          days: 30, // up to today
+          tool: "", // all of them
+          reports: new Map(),
+          asked: "",
+          request: null,
+          timer: null,
+          waits: 0,
+          error: "",
+          exporting: false,
+          all: new Set(), // the lists shown in full
+        },
       };
       const ui = {
         accountNodes: new Map(),
@@ -352,7 +416,7 @@
         );
       };
       function normalizedView(requested) {
-        if (requested === "environments") return requested;
+        if (["environments", "usage"].includes(requested)) return requested;
         const tools = visibleTools();
         return tools.some((tool) => tool.tool === requested)
           ? requested
@@ -369,8 +433,21 @@
         }
       }
       const hashView = () => hashTarget()[0];
+      // "#usage/90/claude" is 90 days of one tool; "#usage" is 30 days of all.
+      function readUsageRoute() {
+        const [view, rest] = hashTarget();
+        if (view !== "usage") return;
+        const [days, tool] = rest.split("/");
+        state.usage.days = usageRanges.some(([n]) => n === Number(days)) ? Number(days) : 30;
+        state.usage.tool = tool || "";
+      }
+      function viewHash() {
+        if (state.view !== "usage") return encodeURIComponent(state.view);
+        const { days, tool } = state.usage;
+        return "usage" + (days !== 30 || tool ? "/" + days : "") + (tool ? "/" + encodeURIComponent(tool) : "");
+      }
       function replaceViewHash() {
-        const hash = state.view ? "#" + encodeURIComponent(state.view) : "";
+        const hash = state.view ? "#" + viewHash() : "";
         if (location.hash !== hash && typeof history !== "undefined")
           history.replaceState(
             null,
@@ -687,6 +764,14 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         el.hidden = !text;
         el.className = "dk-notice" + (tone && " " + tone);
       }
+      // What happened, wherever the page is scrolled to.
+      function toast(text, error = false) {
+        const el = document.createElement("div");
+        el.className = "dk-toast" + (error ? " danger" : "");
+        el.textContent = text;
+        $("toasts").appendChild(el);
+        setTimeout(() => el.remove(), error ? 10000 : 4000);
+      }
       function message(tool, text, error = false) {
         state.messages.set(actionTool(tool), { text, error });
         renderMessage();
@@ -834,6 +919,8 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
             ui.navNodes.delete(key);
           }
         placeInBar($("addAccount"), tools.length);
+        placeInBar($("usageNav"), tools.length + 1);
+        $("usageNav").setAttribute("aria-current", state.view === "usage" ? "page" : "false");
         document
           .querySelector('[data-view="environments"]')
           .setAttribute(
@@ -863,6 +950,11 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           renderEnvironments();
           return;
         }
+        if (state.view === "usage") {
+          renderUsage();
+          return;
+        }
+        state.usage.asked = "";
         const tool = toolView(state.view),
           root = $("root");
         if (!tool) {
@@ -1549,7 +1641,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
       }
       function selectView(view) {
         state.view = normalizedView(view);
-        location.hash = encodeURIComponent(state.view);
+        location.hash = viewHash();
         render();
       }
       async function copyText(text) {
@@ -1571,6 +1663,256 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           }).join("")}</div><details class="dk-fold fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
         ui.tool = "environments";
         ui.accountNodes.clear();
+      }
+      // --- Usage -----------------------------------------------------------------
+      const usageRanges = [[7, "7 天"], [30, "30 天"], [90, "90 天"], [365, "12 个月"]];
+      const usageNames = {
+        codex: "Codex", grok: "Grok", cursor: "Cursor", devin: "Devin CLI", zcode: "ZCode",
+        kimi: "Kimi Code", claude: "Claude Code", antigravity: "Antigravity",
+      };
+      const usageName = (tool) => usageNames[tool] || tool;
+      const usageZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const usageKey = () => `${state.envID}|${state.usage.days}`;
+      const trimmed = (value, digits) => value.toFixed(digits).replace(/\.0$/, "");
+      function moneyText(value) {
+        if (!(value > 0)) return "$0";
+        if (value < 0.1) return "不到 $0.1";
+        return value < 99.95 ? "$" + value.toFixed(1) : "$" + Math.round(value).toLocaleString("en-US");
+      }
+      function tokenText(n) {
+        const short = (v, unit) => trimmed(v, v >= 100 ? 0 : 1) + " " + unit;
+        return n >= 1e8 ? short(n / 1e8, "亿") : n >= 1e4 ? short(n / 1e4, "万") : String(n || 0);
+      }
+      function spanText(seconds) {
+        if (seconds < 3600) return Math.max(1, Math.round(seconds / 60)) + " 分钟";
+        return seconds < 172800 ? trimmed(seconds / 3600, 1) + " 小时" : trimmed(seconds / 86400, 1) + " 天";
+      }
+      const allTokens = (sum) => sum.input + sum.output + sum.cache_read + sum.cache_write + sum.cache_write_long;
+      // Some tokens have no public price: then the amount is a lower bound, or none.
+      const costText = (sum) =>
+        sum.unpriced && sum.unpriced >= allTokens(sum) ? "没有公开价" : moneyText(sum.cost) + (sum.unpriced ? "+" : "");
+      function addUsage(to, from) {
+        for (const key of ["input", "output", "cache_read", "cache_write", "cache_write_long", "requests", "cost", "unpriced", "limits", "switches"])
+          to[key] = (to[key] || 0) + (from[key] || 0);
+        return to;
+      }
+      const emptyUsage = () => addUsage({}, {});
+      const dayTime = (day) => Date.parse(day + "T00:00:00Z");
+      const dayName = (ms) => new Date(ms).toISOString().slice(0, 10);
+      const dayLabel = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8))} 日`;
+      function dateLabel(seconds) {
+        const d = new Date(seconds * 1000);
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+      }
+      // The days asked for, put together so that a bar stays wide enough to hit:
+      // by day up to a month, by week for a quarter, by month for a year.
+      function usageSpans(report, days, shown) {
+        const at = new Map();
+        for (const d of report.days) if (shown(d.tool)) addUsage(at.get(d.day) || at.set(d.day, emptyUsage()).get(d.day), d);
+        const last = new Date(report.until * 1000 - 1);
+        const today = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate());
+        const spans = [];
+        for (let i = days - 1; i >= 0; i--) {
+          const day = dayName(today - i * 86400000), week = (new Date(dayTime(day)).getUTCDay() + 6) % 7;
+          const starts = !spans.length || days <= 30 || (days <= 90 ? week === 0 : day.endsWith("-01"));
+          if (starts) spans.push({ from: day, sum: emptyUsage() });
+          const span = spans.at(-1);
+          span.until = day;
+          if (at.has(day)) addUsage(span.sum, at.get(day));
+        }
+        return spans.map((span, i) => {
+          const single = span.from === span.until, weekday = "日一二三四五六"[new Date(dayTime(span.from)).getUTCDay()];
+          return {
+            sum: span.sum,
+            name: single ? `${dayLabel(span.from)}（周${weekday}）` : `${dayLabel(span.from)} – ${dayLabel(span.until)}`,
+            axis: days <= 7 ? weekday : days <= 30 ? (i % 5 === 0 ? String(Number(span.from.slice(8))) : "")
+              : days <= 90 ? (i % 2 === 0 ? `${Number(span.from.slice(5, 7))}/${Number(span.from.slice(8))}` : "")
+                : i % 2 === 0 ? `${Number(span.until.slice(5, 7))}月` : "",
+          };
+        });
+      }
+      // Tips and labels at either end open inward, or they would be cut off.
+      const barEdge = (i, count) => (i < count * 0.3 ? " first" : i >= count * 0.7 ? " last" : "");
+      function barsHTML(title, items, value, text) {
+        const top = Math.max(0, ...items.map(value)), peak = items.findIndex((item) => value(item) === top);
+        return `<figure class="bars"><figcaption>${attr(title)}</figcaption><div class="bars-plot">${items.map((item, i) => {
+          const v = value(item), tip = `${item.name} ${text(item)}`;
+          return `<div class="bar${barEdge(i, items.length)}" tabindex="0" role="img" data-tip="${attr(tip)}" aria-label="${attr(tip)}"><i style="height:${top && v ? Math.max(3, (v / top) * 100).toFixed(1) : 0}%">${top && i === peak ? `<b>${attr(text(item))}</b>` : ""}</i></div>`;
+        }).join("")}</div><div class="bars-days" aria-hidden="true">${items.map((item) => `<span>${attr(item.axis)}</span>`).join("")}</div></figure>`;
+      }
+      function cycleText(c) {
+        const when = `${dateLabel(c.start)} – ${c.end ? dateLabel(c.end) : "现在"}`;
+        if (c.ended === "none") return `${when} 没有观测`;
+        return [`${when} 用掉 ${Math.floor(c.used)}%`, c.ended === "open" ? "进行中" : "", c.ended === "early" ? "提前重置" : "",
+          c.unsure ? "最后一段没有观测，可能更多" : "", c.limits ? `撞限额 ${c.limits} 次` : "", c.switches ? `切走 ${c.switches} 次` : ""].filter(Boolean).join("，");
+      }
+      function cyclesHTML(w) {
+        const cycles = w.cycles || [];
+        const settled = w.settled ? `平均用掉 ${Math.round(w.average)}%，浪费 ${100 - Math.round(w.average)}%` : "第一个周期还没结束";
+        return `<figure class="bars cycles"><figcaption><span>${attr(w.name)}</span><span>${settled}</span></figcaption><div class="bars-plot">${cycles.map((c, i) =>
+          `<div class="bar${barEdge(i, cycles.length)} ${attr(c.ended)}" tabindex="0" role="img" data-tip="${attr(cycleText(c))}" aria-label="${attr(cycleText(c))}"><span><i style="height:${c.used ? Math.max(3, c.used).toFixed(1) : 0}%"></i></span></div>`,
+        ).join("")}</div><div class="bars-days" aria-hidden="true">${cycles.map((c, i) => `<span>${i % Math.ceil(cycles.length / 6) === 0 ? dateLabel(c.start) : ""}</span>`).join("")}</div></figure>`;
+      }
+      function accountUseHTML(ac, days) {
+        const long = ac.windows.filter((w) => w.cycles?.length && !w.side), side = ac.windows.filter((w) => w.cycles?.length && w.side);
+        const short = ac.windows.filter((w) => !w.cycles?.length && w.settled);
+        const facts = [ac.limits ? `撞限额 ${ac.limits} 次，共 ${spanText(ac.limited_for)}` : "没撞过限额", ac.switches ? `切走 ${ac.switches} 次` : ""].filter(Boolean).join("，");
+        return `<article class="dk-card"><header><div><h3 class="dk-cut" title="${attr(ac.label)}">${attr(ac.label)}</h3><small class="dk-small dk-fg3">${attr([usageName(ac.tool), ac.plan].filter(Boolean).join(" · "))}</small></div>${ac.live ? pill("当前账号", "accent") : ""}${ac.gone ? pill("已删除") : ""}</header>
+<div class="uses">${long.map(cyclesHTML).join("") || '<p class="dk-small dk-fg3">还没有周或月额度的记录</p>'}${side.length ? `<details class="dk-fold" data-detail="${attr("side:" + ac.tool + ac.id)}"><summary data-focus="${attr("side:" + ac.tool + ac.id)}">专项额度</summary><div class="uses">${side.map(cyclesHTML).join("")}</div></details>` : ""}
+<p class="dk-small dk-fg2">${attr(`近 ${days} 天${facts}`)}${short.map((w) => `<br>${attr(`${w.name}窗口 ${w.settled} 个，平均用掉 ${Math.round(w.average)}%，用满 ${w.full} 个`)}`).join("")}</p></div></article>`;
+      }
+      function moreButton(key, count, shown) {
+        if (count <= shown) return "";
+        return `<button class="dk-btn small ghost" data-act="usage-all" data-id="${key}" data-focus="usage-all:${key}">${state.usage.all.has(key) ? "收起" : `显示全部 ${count} 个`}</button>`;
+      }
+      // Lines of the same name in several tools become one that names them.
+      function rankHTML(key, title, lines, unnamed) {
+        const merged = new Map(), limit = 8;
+        for (const line of lines) {
+          const had = merged.get(line.name) || merged.set(line.name, { name: line.name, tools: [], sum: emptyUsage() }).get(line.name);
+          had.tools.push(usageName(line.tool));
+          addUsage(had.sum, line);
+        }
+        const rows = [...merged.values()].sort((a, b) => b.sum.cost - a.sum.cost || allTokens(b.sum) - allTokens(a.sum));
+        // Without any price, the tokens are what there is to compare.
+        const size = rows.some((r) => r.sum.cost > 0) ? (r) => r.sum.cost : (r) => allTokens(r.sum);
+        const top = Math.max(...rows.map(size));
+        return `<section class="dk-section"><header><h2>${title}</h2><span class="dk-count">${rows.length}</span>${moreButton(key, rows.length, limit)}</header><div class="dk-card dk-rows">${rows.slice(0, state.usage.all.has(key) ? rows.length : limit).map((r) =>
+          `<div class="dk-row rank"><div><strong title="${attr(r.name)}">${attr(r.name || unnamed)}</strong><span class="dk-num">${costText(r.sum)}</span></div><div class="dk-meter"><i style="width:${top ? ((size(r) / top) * 100).toFixed(1) : 0}%"></i></div><small class="dk-small dk-fg3 dk-num">${attr(`${r.tools.join("、")} · ${tokenText(allTokens(r.sum))} token · ${r.sum.requests.toLocaleString("en-US")} 次请求`)}</small></div>`,
+        ).join("")}</div></section>`;
+      }
+      function limitsHTML(limits, accounts, days) {
+        const limit = 8, hours = Array.from({ length: 24 }, (_, h) => ({ name: `${h}–${h + 1} 点`, axis: h % 6 === 0 ? String(h) : "", n: 0 }));
+        for (const l of limits) hours[new Date(l.from * 1000).getHours()].n++;
+        if (!limits.length)
+          return `<section class="dk-section"><header><h2>撞限额的时段</h2></header><div class="dk-card dk-empty"><span>近 ${days} 天没有撞限额</span></div></section>`;
+        const time = (from, until) => fmtTime(from) + " – " + (until ? fmtTime(until) : "未知");
+        return `<section class="dk-section"><header><h2>撞限额的时段</h2><span class="dk-count">${limits.length}</span>${moreButton("limits", limits.length, limit)}</header><div class="pair">${barsHTML("几点撞的", hours, (h) => h.n, (h) => h.n + " 次")}<div class="dk-card dk-rows">${limits.slice(0, state.usage.all.has("limits") ? limits.length : limit).map((l) =>
+          `<div class="dk-row"><span class="dk-row-main"><strong class="dk-num">${attr(time(l.from, l.until))}</strong><small>${attr([usageName(l.tool), l.label, l.window].filter(Boolean).join(" · "))}</small></span><span class="dk-row-side">${l.running ? pill("还没恢复", "warn") : attr(spanText(l.until - l.from))}</span></div>`,
+        ).join("")}</div></div></section>`;
+      }
+      function usageHTML(report) {
+        const { days, tool } = state.usage, shown = (t) => !tool || t === tool;
+        const sum = report.days.filter((d) => shown(d.tool)).reduce(addUsage, emptyUsage());
+        const before = report.before && report.before.filter((l) => shown(l.tool)).reduce(addUsage, emptyUsage());
+        const accounts = report.accounts.filter((a) => shown(a.tool)), limits = report.limits.filter((l) => shown(l.tool));
+        const findings = report.findings.filter((f) => shown(f.tool));
+        const models = report.models.filter((l) => shown(l.tool)), projects = report.projects.filter((l) => shown(l.tool));
+        const tools = [...new Set([...report.models, ...report.accounts].map((x) => x.tool))];
+        if (tool && !tools.includes(tool)) tools.push(tool);
+        const unit = days <= 30 ? "每天" : days <= 90 ? "每周" : "每月", spans = usageSpans(report, days, shown);
+        const tile = (name, value, note) => `<div><dt>${name}</dt><dd>${attr(value)}</dd><small class="dk-small dk-fg3">${attr(note)}</small></div>`;
+        const recorded = accounts.filter((a) => a.windows.length || a.limits), { running, bytes, bytes_done: done, last_at: readTo } = report.scan;
+        if (!tool && !running && !models.length && !recorded.length)
+          return `<div class="dk-card dk-empty"><strong>还没有用量</strong><span>这里统计 Claude Code、Codex、Kimi Code 和 Grok CLI 在这台机器上的会话，以及每个账号各周期用掉多少额度。</span></div>`;
+        const out = [];
+        if (tools.length > 1)
+          out.push(`<div class="dk-line" role="group" aria-label="工具">${["", ...tools].map((t) => `<button class="dk-chip" data-act="usage-show" data-tool="${attr(t)}" data-focus="usage-tool:${attr(t)}" aria-pressed="${t === tool}">${attr(t ? usageName(t) : "全部")}</button>`).join("")}</div>`);
+        if (running && !readTo)
+          out.push(`<div class="dk-notice" role="status"><span class="dk-spin"></span><span>第一次读取会话日志${bytes ? `，已完成 ${Math.floor((done / bytes) * 100)}%` : ""}，数字会继续增加。</span></div>`);
+        if (findings.length)
+          out.push(`<div class="dk-card dk-rows" aria-label="结论">${findings.map((f) => {
+            const known = f.account && toolView(f.tool)?.accounts?.some((a) => a.stable_id === f.account);
+            const body = `<span class="dk-dot ${f.tone === "warn" ? "warn" : "accent"}"></span><span class="dk-row-main">${attr(f.text)}</span>`;
+            return known ? `<a class="dk-row" href="#${attr(encodeURIComponent(f.tool) + "/" + encodeURIComponent(f.account))}">${body}</a>` : `<div class="dk-row">${body}</div>`;
+          }).join("")}</div>`);
+        const switches = report.switches.filter((x) => shown(x.tool)).length;
+        const limited = accounts.reduce((n, a) => n + a.limited_for, 0);
+        out.push(`<dl class="dk-stats">${tile("折算金额", costText(sum), before ? `前 ${days} 天 ${costText(before)}` : "按公开 API 价")}${tile("token", tokenText(allTokens(sum)), `输入 ${tokenText(sum.input)}，输出 ${tokenText(sum.output)}`)}${tile("撞限额", sum.limits + " 次", limited ? `各号合计 ${spanText(limited)}` : "没有用尽过")}${tile("切号", switches + " 次", switches ? "自动、手动和在客户端换号" : "没有切过")}</dl>`);
+        const cached = sum.cache_read + sum.cache_write + sum.cache_write_long;
+        if (models.length) {
+          out.push(`<p class="dk-small dk-fg3">只算这台机器的会话日志${readTo ? "，读到 " + attr(fmtTime(readTo)) : ""}。金额按 ${attr(report.prices_as_of)} 的公开 API 价折算，不是账单。${sum.unpriced ? `${attr(tokenText(sum.unpriced))} token 来自没有公开价的模型，没有算进金额。` : ""}</p>`);
+          out.push(`<div class="pair">${barsHTML(unit + "折算金额", spans, (x) => x.sum.cost, (x) => moneyText(x.sum.cost))}${barsHTML(`${unit} token（其中缓存 ${Math.round((cached / Math.max(1, allTokens(sum))) * 100)}%）`, spans, (x) => allTokens(x.sum), (x) => tokenText(allTokens(x.sum)))}</div>`);
+        } else if (!running)
+          out.push(`<div class="dk-card dk-empty"><strong>近 ${days} 天没有会话日志</strong><span>统计 Claude Code、Codex、Kimi Code 和 Grok CLI 在这台机器上的会话。</span></div>`);
+        out.push(`<section class="dk-section"><header><h2>每个号用掉多少</h2></header>${recorded.length
+          ? `<div class="account-uses">${recorded.map((a) => accountUseHTML(a, days)).join("")}</div>`
+          : '<div class="dk-card dk-empty"><strong>还没有额度历史</strong><span>每次查到额度时会记下来，周期重置后结算用掉多少。</span></div>'}</section>`);
+        if (models.length)
+          out.push(`<div class="pair">${rankHTML("projects", "按项目", projects, "未知目录")}${rankHTML("models", "按模型", models, "未知模型")}</div>`);
+        if (recorded.length || limits.length) out.push(limitsHTML(limits, accounts, days));
+        return out.join("");
+      }
+      function renderUsage() {
+        const u = state.usage, key = usageKey(), report = u.reports.get(key);
+        if (u.asked !== key || (report && !u.request && !u.error && Date.now() - report.readAt > 300000)) void loadUsage();
+        renderHeading(
+          "用量",
+          "",
+          `<div class="dk-seg" role="group" aria-label="时间范围">${usageRanges.map(([n, name]) => `<button data-act="usage-show" data-days="${n}" data-focus="usage-days:${n}" aria-pressed="${n === u.days}">${name}</button>`).join("")}</div>` +
+            (u.request && report ? '<span class="dk-spin" role="status" aria-label="正在更新"></span>' : ""),
+          `<details class="menu" data-detail="usage-export"><summary class="dk-btn" data-focus="usage-export">${u.exporting ? '<span class="dk-spin"></span>导出中' : "导出"}</summary><div class="dk-menu">${["csv", "json"].map((format) =>
+            [["tokens", "每日用量"], ["cycles", "各周期用掉多少"], ["limits", "撞限额的时段"]].map(([kind, name]) => `<button class="dk-menu-item" data-act="usage-export" data-kind="${kind}" data-format="${format}" ${report && !u.exporting ? "" : "disabled"}>${name} ${format.toUpperCase()}</button>`).join("")).join("<hr>")}</div></details>`,
+        );
+        const retry = '<button class="dk-btn" data-act="usage-retry" data-focus="usage-retry">重试</button>';
+        const notice = u.error && report
+          ? `<div class="dk-notice danger" role="alert"><span class="dk-grow">没有读到最新用量：${attr(u.error)}</span>${retry}</div>`
+          : "";
+        patchHTML(
+          $("root"),
+          report ? `<div class="dk-page stack">${notice}${usageHTML(report)}</div>`
+            : u.error || state.fatal ? `<div class="dk-empty" role="alert"><strong>读不到用量</strong><span>${attr(u.error || state.fatal)}</span>${retry}</div>`
+              : '<div class="dk-empty"><span class="dk-spin"></span><span>正在读取用量</span></div>',
+        );
+        ui.tool = "usage";
+        ui.accountNodes.clear();
+      }
+      function usageProblem(message) {
+        // The gateway answers for paths it does not know; an older node has no such page.
+        if (/未知环境或接口/.test(message)) return "网关还没有放行用量接口，更新网关配置后可用。";
+        return /（404）/.test(message) ? "这台机器的 qswitch 还没有用量统计，升级后可用。" : message;
+      }
+      async function loadUsage() {
+        const u = state.usage, key = usageKey(), context = requestContext();
+        clearTimeout(u.timer);
+        u.request?.abort();
+        u.request = null;
+        if (!context.apiBase || state.fatal) return;
+        const again = u.asked === key;
+        u.asked = key;
+        const request = u.request = new AbortController();
+        u.error = "";
+        if (again) render();
+        const current = () => u.request === request && isCurrent(context);
+        try {
+          const report = await api(`api/usage?days=${u.days}&tz=${encodeURIComponent(usageZone())}`, { context, signal: request.signal, timeout: 30000 });
+          if (!["days", "models", "projects", "accounts", "limits", "switches", "findings"].every((name) => Array.isArray(report[name])) || !report.scan)
+            throw new Error("服务返回的用量不完整，请重试。");
+          report.readAt = Date.now();
+          u.reports.set(key, report);
+          if (!current()) return;
+          // Follow the reading of the logs; what it adds later shows by itself.
+          u.waits = report.scan.running || !report.scan.last_at ? u.waits + 1 : 0;
+          if (u.waits)
+            u.timer = setTimeout(() => { if (state.view === "usage" && !document.hidden) void loadUsage(); }, Math.min(30000, 2000 * 1.2 ** u.waits));
+        } catch (e) {
+          if (current()) u.error = usageProblem(e.message);
+        } finally {
+          const done = current();
+          if (u.request === request) u.request = null;
+          if (done && state.view === "usage") render();
+        }
+      }
+      async function exportUsage(kind, format) {
+        const u = state.usage, context = requestContext();
+        if (u.exporting) return;
+        u.exporting = true;
+        render();
+        try {
+          const file = await api(`api/usage/export?kind=${kind}&format=${format}&days=${u.days}&tz=${encodeURIComponent(usageZone())}`, { context, timeout: 60000 });
+          const link = document.createElement("a");
+          // Spreadsheets take a file without this mark for another encoding.
+          link.href = URL.createObjectURL(new Blob([format === "csv" ? "\ufeff" + file.text : file.text], { type: format === "csv" ? "text/csv" : "application/json" }));
+          link.download = file.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+          toast("已导出 " + file.name);
+        } catch (e) {
+          toast("没有导出：" + usageProblem(e.message), true);
+        } finally {
+          u.exporting = false;
+          if (state.view === "usage") render();
+        }
       }
       function renderAccountPicker() {
         const tools = addableTools();
@@ -1814,6 +2156,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           if (act === "refresh-state") {
             b.disabled = true;
             const currentTool = toolView(state.view);
+            if (state.view === "usage") void loadUsage();
             if (state.controlPlane) await refreshReportedSnapshot(context, capability(currentTool, "probe").available ? actionTool(currentTool.tool) : "");
             else if (state.gateway) await connect(context);
             else await bootstrap();
@@ -1888,6 +2231,27 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
             } finally {
               b.disabled = false;
             }
+            return;
+          }
+          if (act === "usage-show") {
+            // One entry in the history for each choice, so going back undoes it.
+            if (b.dataset.days) state.usage.days = Number(b.dataset.days);
+            if (tool !== undefined) state.usage.tool = tool;
+            location.hash = viewHash();
+            render();
+            return;
+          }
+          if (act === "usage-all") {
+            if (!state.usage.all.delete(id)) state.usage.all.add(id);
+            render();
+            return;
+          }
+          if (act === "usage-retry") {
+            await loadUsage();
+            return;
+          }
+          if (act === "usage-export") {
+            await exportUsage(b.dataset.kind, b.dataset.format);
             return;
           }
           if (busy(tool)) return;
@@ -2035,6 +2399,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
       }
       async function routeFromURL() {
         if (!state.gateway) return;
+        readUsageRoute();
         const url = new URL(location.href), [view, account] = hashTarget();
         const id = url.searchParams.has("env") ? url.searchParams.get("env") : state.gateway.id;
         if (id !== state.envID) await switchEnvironment(id, false, view);
@@ -2053,6 +2418,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         ui.bootstrapping = true;
         try {
           if (!await loadCatalog()) return;
+          readUsageRoute();
           const url = new URL(location.href), [view, account] = hashTarget();
           const id = url.searchParams.has("env") ? url.searchParams.get("env") : state.gateway.id;
           await switchEnvironment(id, false, view);
@@ -2097,6 +2463,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         for (const env of state.environments)
           if (env.id !== state.envID)
             commands.push({ title: "切到 " + (env.name || env.id), run: () => switchEnvironment(env.id) });
+        commands.push({ title: "用量", run: () => selectView("usage") });
         commands.push({ title: "环境管理", run: () => selectView("environments") });
         return commands;
       }

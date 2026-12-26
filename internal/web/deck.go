@@ -46,7 +46,7 @@ func (s *Server) openDeck(cfg config.Deck) {
 	if d == nil {
 		return
 	}
-	d.Summary, d.Search = s.deckSummary, s.deckSearch
+	d.Summary, d.Search, d.Days = s.deckSummary, s.deckSearch, s.deckDays
 	if s.App.DataDir != "" {
 		// Only the public key. The line to Deck may be slow or down at a
 		// restart, which must not sign anybody out.

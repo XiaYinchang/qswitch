@@ -75,9 +75,15 @@ func main() {
 		defer close(reportDone)
 		a.RunReporter(ctx)
 	}()
+	usageDone := make(chan struct{})
+	go func() {
+		defer close(usageDone)
+		a.RunUsage(ctx)
+	}()
 	defer func() {
 		stop()
 		<-reportDone
+		<-usageDone
 	}()
 	if a.Cfg.Web.Enabled {
 		addr := a.Cfg.WebAddr()

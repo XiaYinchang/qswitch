@@ -33,7 +33,7 @@ func run(args []string) int {
 		return 0
 	}
 	if len(args) == 0 {
-		usage()
+		help()
 		return 2
 	}
 	selected, err := validateArguments(args)
@@ -195,6 +195,10 @@ func run(args []string) int {
 		return 0
 	case "status":
 		return printStatus(a, selected, has(rest, "--json"))
+	case "usage":
+		return usageCmd(a, rest)
+	case "history":
+		return historyCmd(a, rest)
 	case "doctor":
 		if selected != "" {
 			fmt.Print(a.DoctorTool(context.Background(), selected))
@@ -218,6 +222,7 @@ func run(args []string) int {
 		fmt.Printf("qswitch web http://%s\n", addr)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
+		go a.RunUsage(ctx)
 		err := web.New(a, addr).Run(ctx)
 		if err != nil && strings.Contains(err.Error(), "address already in use") {
 			fmt.Printf("端口 %s 被占用，未能核实目标实例，请检查该实例的监听地址。\n", addr)
@@ -339,7 +344,7 @@ func run(args []string) int {
 		fmt.Println("qswitch 0.1.0")
 		return 0
 	default:
-		usage()
+		help()
 		return 2
 	}
 }
@@ -477,7 +482,7 @@ func printStatus(a *app.App, selected adapter.Tool, asJSON bool) int {
 	return 0
 }
 
-func usage() {
+func help() {
 	fmt.Fprintf(os.Stderr, `qswitch — 多账号配额轮换器
 
   qswitch init
@@ -491,6 +496,8 @@ func usage() {
   qswitch list [--tool ...]
   qswitch status [--tool ...] [--json]  # JSON 含账号额度明细
   qswitch probe [--tool ...] [--account <id|account>] [--json]
+  qswitch usage [--by day|project|model] [--days 30] [--tool ...] [--json|--csv]  # 本机 token 用量，按公开 API 价折算
+  qswitch history [--limits] [--days 90] [--tool ...] [--json|--csv]  # 每个号各周期用掉多少、撞限额的时段
   qswitch switch <tool> <id|account> [--force-align] [--allow-stale-cli] [--kill-cli]
   qswitch apply [--tool ...] [--kill-cli]
   qswitch enable-auto [--tool ...]

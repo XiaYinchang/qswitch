@@ -183,6 +183,36 @@ qswitch run claude --resume-continuation=continue --dangerously-skip-permissions
 
 Kimi 的网页、命令行列表与状态优先显示手机号，也可用该手机号或昵称选择账号；若有重复，以稳定账号 ID 为准。
 
+## 用量历史与折算
+
+页面侧栏的「用量」回答三件事：每个号每个周期用掉多少、token 花在哪些项目和模型上、什么时候撞限额。时间范围可选 7 天、30 天、90 天、12 个月，可按工具筛选，范围和工具写在地址里（如 `#usage/90/claude`）。命令行是 `qswitch usage` 和 `qswitch history`。
+
+**额度历史**：每次有效的额度查询顺手记下工具、账号的本地标识、窗口、百分比、重置时间和观测时间，不另外查询。同一窗口变化不到 1% 不加新点。窗口重置时按最后一次观测结算这个周期用掉多少：
+
+- 供应商提前重置的，单独标明；最后一段没有观测的，注明「可能更多」；整个周期没有观测的，留空，不计入平均。
+- 撞限额从查到用尽算起，到查到恢复或过了重置时间为止；切号按原因分为用尽、手动、在客户端换号等。
+- Codex 会话日志只用来判断用尽，不从中记窗口百分比。
+- 升级前没有保存过周期数据，只能从最近 30 天的查询记录补出撞限额的时段。
+
+**token 统计**：读本机的会话日志，按小时、项目目录名、模型汇总，对话内容不保存。
+
+| 工具 | 日志 | 金额 |
+|---|---|---|
+| Claude Code | `~/.claude/projects`（支持 `CLAUDE_CONFIG_DIR`） | 按公开价折算 |
+| Codex | `~/.codex/sessions`、`archived_sessions`（支持 `CODEX_HOME`） | 按公开价折算 |
+| Kimi Code | `~/.kimi-code/sessions`（支持 `KIMI_CODE_HOME`） | 日志里的模型名没有对应的公开价，只列 token |
+| Grok CLI | `~/.grok/sessions`（支持 `GROK_HOME`） | 有公开价的模型折算，`-build` 模型只列 token |
+
+- 金额按公开 API 价折算，不是账单，订阅不按 token 收费。价格表在 `internal/usage/price.go`，注明了抄录日期（现为 2026-12-26），价格变了要改代码。表里没有的模型只列 token，不猜价；含这类 token 的金额后面带「+」。区域加价、工具调用费不计。
+- 后台启动 1 分钟后读一次，之后每小时一次；有人看页面而数据超过 5 分钟时也会读。记住每个文件读到哪里，只读新增部分；文件变短或被替换时重新读，已计过的请求不重复计。读取时大部分时间在休眠，2 GB 日志约需 3 分半，进程内存峰值约 40 MB。`qswitch usage` 会先全速读完新增部分再显示。
+- 超过 8 MB 的单行跳过。只统计 `qswitchd` 管理范围内的工具。
+
+页面顶部的结论有这几种：某个号连续 3 周以上（或 2 个月以上）用不到 20%；同一套餐的几个号，近 4 周少一个也够用；几个号同一天用满；所有号同时用尽过多久；撞限额集中在哪几个小时。没有观测的周期不参与判断。
+
+数据只存在本机的 `usage.db`，保留 13 个月，不上报给控制面，也不为统计发任何对外请求。写入失败只记日志，不影响查询和切号。删除这个文件只会丢掉历史，token 统计会从现存日志重新算出。
+
+页面「导出」和命令行的 `--csv`、`--json` 可导出每日用量、各周期结算和撞限额的时段。
+
 ## 数据目录（敏感信息不进 git）
 
 默认全部落在用户主目录下的标准位置，可用环境变量覆盖：
@@ -190,6 +220,7 @@ Kimi 的网页、命令行列表与状态优先显示手机号，也可用该手
 | 用途 | 默认路径 | 覆盖 |
 |---|---|---|
 | 配置、状态库、加密 vault、锁 | `~/.qswitch/` | `QSWITCH_DIR` |
+| 额度历史与 token 统计 | `~/.qswitch/usage.db` | 随 `QSWITCH_DIR` |
 | 加密账号快照 | `~/.qswitch/vault/<tool>/<id>.enc` | 随 `QSWITCH_DIR` |
 | 包装密钥 | macOS Keychain `qswitch.vault` / `wrap-key-v1`；Linux 为 `~/.qswitch/wrap.key`（0600，权限不对会拒绝读取） | — |
 | 日志 | `~/Library/Logs/qswitch.log` | launchd plist |
@@ -224,6 +255,8 @@ qswitch status
 qswitch probe [--tool codex|grok|cursor|devin|zcode|kimi|claude|antigravity] [--account <账号ID或邮箱>]
 qswitch switch codex <id-or-email>
 qswitch switch cursor <id-or-email>                # macOS 先退出桌面端并同步 IDE/CLI；Linux/Windows 仅更新 CLI
+qswitch usage [--by day|project|model] [--days 30] [--tz Asia/Shanghai] [--tool ...] [--json|--csv]    # 本机 token 用量和折算金额
+qswitch history [--limits] [--days 90] [--tz ...] [--tool ...] [--json|--csv]   # 各号各周期用掉多少；--limits 列撞限额的时段
 qswitch doctor [--tool ...]
 qswitch serve [--addr 127.0.0.1:7432]
 qswitch web set-password <用户名> [--stdin]     # 页面登录密码，见「页面登录」
@@ -235,7 +268,7 @@ scripts/deploy.sh --release <tag> --hosts <清单> --check     # 只读核对版
 
 本机页面默认 `http://127.0.0.1:7432`（只绑 loopback）。`qswitchd` 起来后也能开；这时再跑 `qswitch serve` 会打印现成地址然后退出，不会跟 daemon 抢端口。用来看余量、收录当前登录、ChatGPT / Grok Device Code 加号、删除仓库里的号。页面上不会出现 token。
 
-`GET /api/health` 返回服务存活状态，以及 `instance.id/name/version/os/managed_tools`；配额与账号状态以 `/api/overview` 为准。所有 `POST /api/*` 必须带健康接口返回的 `X-Qswitch-Instance`，缺失返回 400、实例不符返回 409；浏览器写入还要求同源。命令行无 Origin 的本地请求也需要实例标识。
+`GET /api/health` 返回服务存活状态，以及 `instance.id/name/version/os/managed_tools`；配额与账号状态以 `/api/overview` 为准。`GET /api/usage?days=30&tz=Asia/Shanghai` 返回用量页的全部数据，`GET /api/usage/export?kind=tokens|cycles|limits&format=csv|json` 返回 `{name, text}`。所有 `POST /api/*` 必须带健康接口返回的 `X-Qswitch-Instance`，缺失返回 400、实例不符返回 409；浏览器写入还要求同源。命令行无 Origin 的本地请求也需要实例标识。
 
 普通 Git 工作区构建自动从 Go 嵌入的 VCS 信息读取提交号，未提交改动带 `-dirty`；发布构建可通过 `-ldflags "-X qswitch/internal/buildinfo.Version=<release>"` 显式指定版本。无 VCS 信息且未指定版本时显示 `dev`。CLI 的 `version`、daemon 的 `--version`、健康接口与页面标题使用同一个版本标识。
 
@@ -261,6 +294,7 @@ hub = "https://deck.example.com"            # Deck 的地址；不填就没有�
 - `⌘J`、`⌘K`（其他系统用 Ctrl）或点左上角的名称，可以切换工具、搜索、切换环境、刷新状态和添加账号。
 - Deck 首页的状态行取剩余额度最低的工具，例如「Claude 剩45%」。每个工具按同一台机器上能切到的账号里余量最多的那个算，不同账号、不同机器的额度不相加；剩余 10% 以内标为需要注意。待办只有两种：需要重新登录的账号，以及额度用尽又没有可切换账号的工具。超过 60 秒没有上报的机器不参与。
 - 搜索按页面显示的账号名、工具名和环境名匹配，点开直接到那个账号。这些内容都取自控制面已有的快照，不含凭据，也不会临时联系节点。
+- Deck 的回顾里每天一行「用 Claude Code」，附折算金额和项目数；另有当天的切号次数。只含提供 Deck 接入的这台机器，没有数据的日子不写。
 
 `internal/deckkit` 是从 Deck 仓库 `kit/` 复制来的共用代码，用 `kit/sync` 更新，不在这里改。
 
@@ -274,7 +308,7 @@ Deck 使用一个 `/qswitch/` 页面和一次网页登录，通过侧栏的环�
 
 各节点每 15 秒主动采集状态并上报到控制面。控制面按实例持久保存最新快照，页面首屏和自动刷新只读取控制面的 `api/environments`，Tab 切换使用已收到的数据。节点超过 60 秒没有新状态时保留历史账号和额度并标记过期，暂停账号操作；尚未收到报告时显示等待上报。页面休眠后也会重新核对快照有效期。在账号页点击“刷新状态”会查询当前工具已收录账号的供应商额度，再上报并等待控制面确认；环境管理页只刷新节点状态。“查询用量”完成后也立即上报，页面读取已确认的新快照。查询失败或遇到供应商限流时明确提示未更新，状态上报时间与用量查询时间分别展示；定时上报仍使用已有额度记录。
 
-统一入口由网关主机的 nginx 终止 TLS。账号操作与主动刷新复用各主机独立密钥的反向 SSH 隧道；网关为每个实例分配一个回环端口，只允许对应 key 监听自己的端口。`/qswitch/api/instances/<实例ID>/` 固定映射到对应端口，不能传入任意 URL、主机或端口。macOS 的 launchd 和 Linux 的 systemd 在连接断开后重连；单台设备离线不阻塞其他环境的状态展示。模板在 `contrib/deck/`，隧道和 sshd 模板里的网关地址、SSH 端口、隧道账号和回环端口都是占位符，渲染后的文件不提交到本仓库。实际 nginx 合成验证运行 `python3 scripts/nginx_gateway_test.py`（需要 nginx 或 Linux Docker）。
+统一入口由网关主机的 nginx 终止 TLS。账号操作与主动刷新复用各主机独立密钥的反向 SSH 隧道；网关为每个实例分配一个回环端口，只允许对应 key 监听自己的端口。`/qswitch/api/instances/<实例ID>/` 固定映射到对应端口，不能传入任意 URL、主机或端口。macOS 的 launchd 和 Linux 的 systemd 在连接断开后重连；单台设备离线不阻塞其他环境的状态展示。「用量」由所选主机直接回答，不经控制面的快照，所以主机离线时看不到；网关按接口名放行，升级到带「用量」的版本后要用新模板重新渲染 `instances.conf`，否则页面会提示网关没有放行。模板在 `contrib/deck/`，隧道和 sshd 模板里的网关地址、SSH 端口、隧道账号和回环端口都是占位符，渲染后的文件不提交到本仓库。实际 nginx 合成验证运行 `python3 scripts/nginx_gateway_test.py`（需要 nginx 或 Linux Docker）。
 
 网页登录沿用控制面的管理账号，或用 Deck 登录。每次环境请求先由 nginx 的内部认证请求向控制面校验统一 Cookie（两种登录都算）或入口 Bearer；目标服务使用各自独立的服务端 token，不接收浏览器 Cookie 或入口 Bearer。这些 token 只存在目标配置与代理的私有文件中，不进页面、环境目录或仓库。控制面认证服务不可达时，统一入口停止所有远程操作。
 
