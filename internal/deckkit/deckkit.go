@@ -57,6 +57,10 @@ type App struct {
 	Summary func(context.Context) (Summary, error)
 	Search  func(ctx context.Context, query string) ([]Hit, error)
 
+	// Takes is what the tool can make of something kept elsewhere: Deck and the
+	// switcher in every tool offer it for a note, a page or a line just typed.
+	Takes []Take
+
 	// Days is what went on in the tool between two times, for the review of a day,
 	// a week or a month: what was finished, sent, read or travelled, oldest first,
 	// at most MaxDays lines. May be nil.
@@ -102,6 +106,16 @@ type Item struct {
 type Action struct {
 	ID    string `json:"id"`
 	Label string `json:"label"` // "已按期扣款"
+}
+
+// Take opens a page of the tool with a form that is filled in and not yet sent.
+type Take struct {
+	Label string `json:"label"` // "写成邮件"
+	// URL is a path in the tool, below Base, with {title}, {text} and {url} where
+	// they go. They belong behind the #, which no server gets to see. Each may
+	// turn out empty; the text does not repeat the title.
+	URL  string `json:"url"`
+	Link bool   `json:"link,omitempty"` // of use only for something with an address
 }
 
 // Done is what came of an action. Undo is the action that takes it back, if any.
@@ -449,7 +463,8 @@ func (a *App) summary(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Summary
 		Version string `json:"version"`
-	}{Version: a.Version}
+		Takes   []Take `json:"takes,omitempty"`
+	}{Version: a.Version, Takes: a.Takes}
 	if a.Summary != nil {
 		s, err := a.Summary(r.Context())
 		if err != nil {

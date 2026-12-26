@@ -66,9 +66,34 @@
 
   const pressing = (item, now = Date.now()) => !!item.urgent || !!item.due && item.at * 1000 < now;
 
-  // rows is what the switcher shows for a query: a list of groups of rows.
-  function rows({ query, home, found, commands, here }) {
+  // fill puts what is handed over where it goes in the address of a form. What does
+  // not fit says so.
+  const FITS = 20000;
+  function fill(url, gift) {
+    return url.replace(/\{(title|text|url)\}/g, (_, part) => {
+      const all = [...(gift[part] || '')];
+      return encodeURIComponent(all.slice(0, FITS).join('') + (all.length > FITS ? '…（后面的没有带过来）' : ''));
+    });
+  }
+
+  // takers lists what other tools can make of a line, a note or a page.
+  function takers(home, gift, here) {
+    return home.apps.filter((a) => a.id !== here && a.state !== 'down').flatMap((a) => (a.takes || []).filter((t) => !t.link || gift.url)
+      .map((t, n) => ({ key: `take:${a.id}:${n}`, app: a.id, title: t.label, detail: a.name, href: fill(t.url, gift) })));
+  }
+
+  // rows is what the switcher shows for a query: a list of groups of rows. With a
+  // gift it shows where that can go.
+  function rows({ query, home, found, commands, here, gift }) {
     const q = query.trim();
+    if (gift) {
+      const to = !home ? [] : [
+        here === 'deck' ? null : { key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: gift.url && !gift.own ? `${gift.title} ${gift.url}` : gift.title },
+        gift.url && !gift.kept ? { key: 'keep', app: 'deck', title: '存进资料', detail: 'Deck', href: fill(home.url + '?title={title}&url={url}', gift) } : null,
+        ...takers(home, gift, here),
+      ].filter((r) => r && (!q || matches(q, `${r.title} ${r.detail}`)));
+      return to.length ? [{ title: '', rows: to }] : [];
+    }
     const apps = home ? home.apps : [];
     const name = Object.fromEntries(apps.map((a) => [a.id, a.name]));
     name.deck ||= 'Deck';
@@ -97,11 +122,11 @@
       const of = hits.filter((h) => h.app === id);
       if (of.length) groups.push({ title: name[id], rows: of.map((h, n) => ({ key: `hit:${id}:${n}`, app: id, title: h.title, detail: [h.kind, h.detail].filter(Boolean).join(' · '), side: h.at ? ago(h.at) : '', href: h.url })) });
     }
-    if (home) groups.push({ title: '', rows: [{ key: 'capture', icon: 'plus', title: `收进收件箱：${q}`, capture: q }] });
+    if (home) groups.push({ title: '用这句话', rows: [{ key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: q }, ...takers(home, { title: q, url: q.match(/https?:\/\/\S+/)?.[0] }, '')] });
     return groups.filter((g) => g.rows.length);
   }
 
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows, fill }; return; }
 
   // --- The page ------------------------------------------------------------------------
 
@@ -176,6 +201,7 @@ h3 { margin: 0; padding: 10px 10px 4px; font: 500 11px/16px var(--dk-font); colo
 .side.warn { color: var(--dk-warn); }
 .badge { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--dk-accent-soft); color: var(--dk-accent-text); font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
+.gift { padding: 8px 10px 6px; color: var(--dk-fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note { padding: 18px 10px; color: var(--dk-fg3); text-align: center; }
 .note.bad { color: var(--dk-danger); }
 .foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--dk-line); color: var(--dk-fg3); font-size: 11px; }
@@ -190,7 +216,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   .foot { display: none; }
 }`;
 
-  let ui, home = null, homeError = null, found = null, selected = 0, timer = 0, asking = 0;
+  let ui, home = null, homeError = null, found = null, selected = 0, timer = 0, asking = 0, gift = null;
 
   function build() {
     const host = el('deck-switcher');
@@ -209,9 +235,19 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     return { shadow, dialog, input, list, busy, links: [] };
   }
 
-  function open(text = '') {
+  // send asks where something of the page that is open should go: { title, text, url }.
+  // Whatever takes it opens filled in, for a last look. kept says Deck has it already.
+  function send({ title = '', text = '', url = '', kept = false }) {
+    const line = title.replace(/\s+/g, ' ').trim();
+    open('', { title: line || text.replace(/\s+/g, ' ').trim().slice(0, 200) || url, text: line ? text.trim() : '', url, kept, own: url.startsWith(location.origin + '/') });
+  }
+
+  function open(text = '', handed = null) {
     ui ||= build();
     if (ui.dialog.open) { ui.dialog.close(); return; }
+    gift = handed;
+    ui.input.placeholder = gift ? '送到哪里' : '跳转、搜索，或记一件事';
+    ui.input.setAttribute('aria-label', ui.input.placeholder);
     ui.input.value = text;
     found = null; selected = 0;
     draw();
@@ -235,7 +271,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     clearTimeout(timer);
     const q = ui.input.value.trim();
     draw();
-    const search = home && q.length > 1;
+    const search = home && !gift && q.length > 1;
     ui.busy.classList.toggle('on', search);
     const mine = ++asking;
     if (!search) return;
@@ -255,8 +291,8 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   function draw() {
     const query = ui.input.value;
     const commands = typeof window.deckCommands === 'function' ? window.deckCommands() : [];
-    const groups = rows({ query, home, found, commands, here });
-    const nodes = [];
+    const groups = rows({ query, home, found, commands, here, gift });
+    const nodes = gift ? [el('div', { className: 'gift' }, gift.title)] : [];
     ui.links = [];
     if (!home && homeError) {
       if (homeError.status === 401) {
@@ -321,7 +357,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     ui.dialog.close();
     if (r.run) { r.run(); return; }
     if (r.capture) {
-      try { await ask('capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: r.capture, title: document.title, url: location.href }) }); say('已收进 Deck 收件箱'); window.dispatchEvent(new CustomEvent('deck:captured')); }
+      try { await ask('capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: r.capture, title: document.title, url: gift?.own ? gift.url : location.href }) }); say('已收进 Deck 收件箱'); window.dispatchEvent(new CustomEvent('deck:captured')); }
       catch (err) { say(err.message); }
     }
   }
@@ -368,5 +404,5 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   // Have the list at hand before it is asked for.
   setTimeout(() => { if (!home && !homeError) load(0); }, 1200);
 
-  window.deck = { open, icon, when, ago, pressing };
+  window.deck = { open: (text) => open(text), send, icon, when, ago, pressing };
 })();
