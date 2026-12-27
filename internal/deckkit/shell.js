@@ -84,7 +84,7 @@
 
   // rows is what the switcher shows for a query: a list of groups of rows. With a
   // gift it shows where that can go.
-  function rows({ query, home, found, commands, here, gift }) {
+  function rows({ query, home, found, commands, here, gift, read }) {
     const q = query.trim();
     if (gift) {
       const to = !home ? [] : [
@@ -122,7 +122,9 @@
       const of = hits.filter((h) => h.app === id);
       if (of.length) groups.push({ title: name[id], rows: of.map((h, n) => ({ key: `hit:${id}:${n}`, app: id, title: h.title, detail: [h.kind, h.detail].filter(Boolean).join(' · '), side: h.at ? ago(h.at) : '', href: h.url })) });
     }
-    if (home) groups.push({ title: '用这句话', rows: [{ key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: q }, ...takers(home, { title: q, url: q.match(/https?:\/\/\S+/)?.[0] }, '')] });
+    // A line that says when can become an action or an event right away.
+    const plan = read && read.query === q && read.kind ? { key: 'make', app: 'deck', title: read.kind === 'event' ? '加进日程' : '建成事项', detail: `${read.when}「${read.title}」`, make: true, capture: q } : null;
+    if (home) groups.push({ title: '用这句话', rows: [...(plan ? [plan] : []), { key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: q }, ...takers(home, { title: q, url: q.match(/https?:\/\/\S+/)?.[0] }, '')] });
     return groups.filter((g) => g.rows.length);
   }
 
@@ -207,6 +209,7 @@ h3 { margin: 0; padding: 10px 10px 4px; font: 500 11px/16px var(--dk-font); colo
 .foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--dk-line); color: var(--dk-fg3); font-size: 11px; }
 kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-radius: 4px; margin-right: 4px; }
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 9px 14px; border-radius: 9px; font: 13px var(--dk-font); color: var(--dk-bg); background: var(--dk-fg); box-shadow: var(--dk-shadow); z-index: 2147483647; }
+.toast button { margin-left: 12px; padding: 0; border: 0; background: none; color: inherit; font: 500 13px var(--dk-font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (max-width: 560px) {
   dialog { margin: auto 0 0; width: 100vw; max-width: none; max-height: 86dvh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   @keyframes in { from { transform: translateY(24px); opacity: 0; } }
@@ -216,7 +219,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   .foot { display: none; }
 }`;
 
-  let ui, home = null, homeError = null, found = null, selected = 0, timer = 0, asking = 0, gift = null;
+  let ui, home = null, homeError = null, found = null, read = null, selected = 0, timer = 0, asking = 0, gift = null;
 
   function build() {
     const host = el('deck-switcher');
@@ -249,7 +252,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     ui.input.placeholder = gift ? '送到哪里' : '跳转、搜索，或记一件事';
     ui.input.setAttribute('aria-label', ui.input.placeholder);
     ui.input.value = text;
-    found = null; selected = 0;
+    found = read = null; selected = 0;
     draw();
     ui.dialog.showModal();
     ui.input.focus();
@@ -276,6 +279,8 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     const mine = ++asking;
     if (!search) return;
     timer = setTimeout(async () => {
+      // What the line says is known at once, what the tools have takes longer.
+      ask('read?text=' + encodeURIComponent(q)).then((got) => { if (mine === asking) { read = { query: q, ...got }; if (got.kind) draw(); } }, () => {});
       try {
         const got = await ask('find?q=' + encodeURIComponent(q));
         if (mine === asking) found = { query: q, ...got };
@@ -291,7 +296,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   function draw() {
     const query = ui.input.value;
     const commands = typeof window.deckCommands === 'function' ? window.deckCommands() : [];
-    const groups = rows({ query, home, found, commands, here, gift });
+    const groups = rows({ query, home, found, commands, here, gift, read });
     const nodes = gift ? [el('div', { className: 'gift' }, gift.title)] : [];
     ui.links = [];
     if (!home && homeError) {
@@ -357,15 +362,20 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     ui.dialog.close();
     if (r.run) { r.run(); return; }
     if (r.capture) {
-      try { await ask('capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: r.capture, title: document.title, url: gift?.own ? gift.url : location.href }) }); say('已收进 Deck 收件箱'); window.dispatchEvent(new CustomEvent('deck:captured')); }
-      catch (err) { say(err.message); }
+      const done = await capture({ text: r.capture, title: document.title, url: gift?.own ? gift.url : location.href, ...(r.make && { make: true }) });
+      if (done) say(done.text || '已收进 Deck 收件箱', done.undo && (async () => { const back = await capture({ undo: done.undo }); if (back) say(back.text); }));
     }
   }
+  async function capture(body) {
+    try { const done = await ask('capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); window.dispatchEvent(new CustomEvent('deck:captured')); return done || {}; }
+    catch (err) { say(err.message); return null; }
+  }
 
-  function say(text) {
-    const t = el('div', { className: 'toast', role: 'status' }, text);
+  function say(text, undo) {
+    ui.shadow.querySelectorAll('.toast').forEach((t) => t.remove());
+    const t = el('div', { className: 'toast', role: 'status' }, text, undo ? el('button', { type: 'button', onclick: () => { t.remove(); undo(); } }, '撤销') : null);
     ui.shadow.append(t);
-    setTimeout(() => t.remove(), 2600);
+    setTimeout(() => t.remove(), undo ? 8000 : 2600);
   }
 
   addEventListener('keydown', (e) => {
