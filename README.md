@@ -20,8 +20,8 @@
 - Cursor 在 macOS 上同步更新 IDE 和 CLI 的登录字段，须先退出桌面端；Linux / Windows 仅管理 CLI，核验保存的 CLI 身份与凭据，不读取或创建桌面数据库。
 - 官方客户端登录第二个号时，`qswitchd` 会自己收进仓库，不必再跑 `qswitch capture`。
 - Web 导航只显示当前机器已有账号的工具，新增类型通过统一“添加账号”入口登录或收录后出现；隐藏空类型不改变后台管理范围。
-- ChatGPT 闲置号会保活。加号请用 `qswitch login codex`：优先拉起本机官方 `codex login --device-auth`（隔离 `CODEX_HOME`，强制 file 存储，不改当前 `auth.json` / 不 logout）。流量、轮询间隔和换票格式与官方 CLI 相同。在 ChatGPT.app 里切换账号等于官方 logout，会作废上一份 refresh。
-- Grok 加号同样走 Device Code：`qswitch login grok` 优先拉起本机官方 `grok login --device-auth`（隔离 `GROK_HOME`，不改当前 `auth.json` / 不 logout）。页面加号走同一套 `auth.x.ai` device code。不要在当前 grok 里换号或 `grok logout`。
+- ChatGPT 闲置号会保活。加号请用 `qswitch login codex`：优先拉起本机官方 `codex login --device-auth`（隔离 `CODEX_HOME`，强制 file 存储，不改当前 `auth.json` / 不 logout）。流量、轮询间隔和换票格式与官方 CLI 相同。例外是当前号的登录已经失效：重新登录同一个号、且 Codex 没在运行时，新登录会写给客户端，否则客户端一直用失效的那份。在 ChatGPT.app 里切换账号等于官方 logout，会作废上一份 refresh。
+- Grok 加号同样走 Device Code：`qswitch login grok` 优先拉起本机官方 `grok login --device-auth`（隔离 `GROK_HOME`，不改当前 `auth.json` / 不 logout）。页面加号走同一套 `auth.x.ai` device code。当前号登录失效后重新登录，处理与 ChatGPT 相同。不要在当前 grok 里换号或 `grok logout`。
 - 同一登录下的多个 workspace 共用当前 live 的 access token 去查用量；不同邮箱的 refresh_token 按官方 OAuth 刷新写回仓库。换号时若仍是同一 Gmail，会把 live token 合并进目标 workspace。
 - Grok 闲置号同样保活：access 大约 6 小时过期，官方 CLI 会在到期前用 `refresh_token` 向 `auth.x.ai` 换票并轮换 refresh。仓库里的闲置号按同一条 OIDC 刷新写回；当前 Grok CLI 运行时由官方客户端续期；CLI 已退出时，qswitch 持有官方 `auth.json.lock` 并重读凭据后续期，轮换结果同时写回登录文件和加密仓库。Grok Bot.app 运行不阻断这项 CLI 保活。Cursor 桌面/CLI 存的是约 60 天的 session JWT，access 与 refresh 是同一张票，当前未实现可核验的安全续期接口，过期或登出作废后需要重新登录。
 
@@ -121,7 +121,8 @@ qswitch run claude --resume-continuation=continue --dangerously-skip-permissions
 | 想知道 | 命令 |
 |---|---|
 | 各会话是否就绪、被什么挡住 | `qswitch sessions`，或在会话里输入 `/qswitch-status` |
-| 各账号用量与当前号 | `qswitch list --tool claude`、`qswitch status` |
+| 各账号用量、当前号和下一个 | `qswitch list --tool claude`、`qswitch status` |
+| 现在就换到下一个，或换回来 | `qswitch switch claude`、`qswitch switch claude -` |
 | 网页总览 | 本机运行 `ssh -N -L 7432:127.0.0.1:7432 <服务器>`，打开 `http://127.0.0.1:7432` |
 
 ### 结束与升级
@@ -250,10 +251,12 @@ qswitch login claude                              # Linux，同终端授权并�
 qswitch run claude [--resume-continuation=idle|continue] [Claude arguments...]  # 受管会话，在 tmux 或 Rex 终端里运行
 qswitch sessions [--json] [--forget <runner>]    # 会话状态与异常恢复提示；删掉已结束会话留下的记录
 qswitch enable-auto [--tool ...]                  # 打开自动切换（disable-auto 关闭）
-qswitch list
-qswitch status
+qswitch list [--tool ...]                         # 每个号的余量和重置时间，标出在用的和下一个
+qswitch status [--tool ...] [--json]              # 各工具在用的号，以及要处理的事
 qswitch probe [--tool codex|grok|cursor|devin|zcode|kimi|claude|antigravity] [--account <账号ID或邮箱>]
-qswitch switch codex <id-or-email>
+qswitch switch codex                              # 切到自动切换会选的下一个，切之前向供应商核对额度
+qswitch switch codex -                            # 切回上一个
+qswitch switch codex <id-or-email>                # 切到指定的号；同一邮箱有几个套餐时写成 邮箱/套餐
 qswitch switch cursor <id-or-email>                # macOS 先退出桌面端并同步 IDE/CLI；Linux/Windows 仅更新 CLI
 qswitch usage [--by day|project|model] [--days 30] [--tz Asia/Shanghai] [--tool ...] [--json|--csv]    # 本机 token 用量和折算金额
 qswitch history [--limits] [--days 90] [--tz ...] [--tool ...] [--json|--csv]   # 各号各周期用掉多少；--limits 列撞限额的时段
@@ -266,9 +269,11 @@ scripts/deploy.sh --release <tag> --hosts <清单>             # 部署清单里
 scripts/deploy.sh --release <tag> --hosts <清单> --check     # 只读核对版本和管理范围
 ```
 
+`list`、`status` 在终端里显示对齐的表格和本地时间；输出接到管道或文件时仍是每行一个账号或工具的 `key=value`，时间为 UTC，已有脚本不受影响。`switch` 成功后打印换到了谁、之前是谁；没有别的号可用时说明原因和最早恢复的时间，退出码为 1。
+
 本机页面默认 `http://127.0.0.1:7432`（只绑 loopback）。`qswitchd` 起来后也能开；这时再跑 `qswitch serve` 会打印现成地址然后退出，不会跟 daemon 抢端口。用来看余量、收录当前登录、ChatGPT / Grok Device Code 加号、删除仓库里的号。页面上不会出现 token。
 
-`GET /api/health` 返回服务存活状态，以及 `instance.id/name/version/os/managed_tools`；配额与账号状态以 `/api/overview` 为准。`GET /api/usage?days=30&tz=Asia/Shanghai` 返回用量页的全部数据，`GET /api/usage/export?kind=tokens|cycles|limits&format=csv|json` 返回 `{name, text}`。所有 `POST /api/*` 必须带健康接口返回的 `X-Qswitch-Instance`，缺失返回 400、实例不符返回 409；浏览器写入还要求同源。命令行无 Origin 的本地请求也需要实例标识。
+`GET /api/health` 返回服务存活状态，以及 `instance.id/name/version/os/managed_tools`；配额与账号状态以 `/api/overview` 为准。`GET /api/usage?days=30&tz=Asia/Shanghai` 返回用量页的全部数据，`GET /api/usage/export?kind=tokens|cycles|limits&format=csv|json` 返回 `{name, text}`。切号、收录、查询用量、删除、开关自动切换这几个写接口成功时，响应里的 `overview` 和 `observed_at` 是操作之后的账号状态；`/api/overview` 里每个工具的 `next_id` 是自动切换会选的下一个号。所有 `POST /api/*` 必须带健康接口返回的 `X-Qswitch-Instance`，缺失返回 400、实例不符返回 409；浏览器写入还要求同源。命令行无 Origin 的本地请求也需要实例标识。
 
 普通 Git 工作区构建自动从 Go 嵌入的 VCS 信息读取提交号，未提交改动带 `-dirty`；发布构建可通过 `-ldflags "-X qswitch/internal/buildinfo.Version=<release>"` 显式指定版本。无 VCS 信息且未指定版本时显示 `dev`。CLI 的 `version`、daemon 的 `--version`、健康接口与页面标题使用同一个版本标识。
 
@@ -316,7 +321,7 @@ Deck 使用一个 `/qswitch/` 页面和一次网页登录，通过侧栏的环�
 
 部署统一入口时，把主片段和三个共享片段装入 `/etc/nginx/qswitch-gateway/`，根据实测实例 ID 与端口渲染 `instances.conf`。目标 token 单独放入 `secrets/<环境名>.conf`，内容仅为该目标的 Authorization 配置；私有目录权限 0700、文件 0600，不使用会展开密钥的 `nginx -T`。先更新各主机程序和入口 `environments.json`（仅 `id`、`name`），再用候选 nginx 配置执行 `nginx -t`，最后一次 reload 启用新路由并退役旧路径。统一入口的 shell 代理固定设置 `X-Qswitch-Portal: 1`；只有来自 loopback 可信代理的此标志才启用目录路由。普通代理、升级过渡期及本机直连均返回单机目录，不会提前请求尚未启用的路由。
 
-节点的 `config.toml` 增加 `[reporting]`，其中 `url` 为控制面入口（例如 `https://deck.example.com/qswitch/`），`token` 为该节点独立随机生成的至少 32 字符凭据。控制面数据目录的 `reporting-tokens.json` 保存 `{实例ID: 专用上报凭据}`，文件权限必须为 0600。上报凭据只允许 `POST /api/reports/<自身实例ID>`，不得复用网页登录或管理 token；报告不包含供应商凭据。节点地址必须使用 HTTPS，本机回环地址允许 HTTP。接收方拒绝过旧、乱序、身份不符的报告，原子保存到 `reports/<实例ID>.json`；重启后继续展示，格式损坏的缓存可由下一次有效上报恢复。控制面不可用时节点下个周期重新采集并重试，不重放旧报告。实际双进程验证在 Linux 运行 `python3 scripts/reporting_smoke_test.py --binary <qswitchd>`，覆盖定时上报、主动刷新、节点离线和控制面重启。
+节点的 `config.toml` 增加 `[reporting]`，其中 `url` 为控制面入口（例如 `https://deck.example.com/qswitch/`），`token` 为该节点独立随机生成的至少 32 字符凭据。控制面数据目录的 `reporting-tokens.json` 保存 `{实例ID: 专用上报凭据}`，文件权限必须为 0600。上报凭据只允许 `POST /api/reports/<自身实例ID>`，不得复用网页登录或管理 token；报告不包含供应商凭据。控制面用响应头 `Accept-Encoding: gzip` 告知可以收压缩的报告，节点从第二次上报起压缩；任一端是旧版本时照旧不压缩。节点地址必须使用 HTTPS，本机回环地址允许 HTTP。接收方拒绝过旧、乱序、身份不符的报告，原子保存到 `reports/<实例ID>.json`；重启后继续展示，格式损坏的缓存可由下一次有效上报恢复。控制面不可用时节点下个周期重新采集并重试，不重放旧报告。实际双进程验证在 Linux 运行 `python3 scripts/reporting_smoke_test.py --binary <qswitchd>`，覆盖定时上报、主动刷新、节点离线和控制面重启。
 
 公网暴露：`[web] addr` 设为非 loopback 地址时必须先设密码或 `[web] token`，否则拒绝启动；这时所有请求都要登录或 Bearer，Origin 同源校验照常生效。明文 HTTP 下密码会经过链路，只应放在 TLS 反向代理之后。
 

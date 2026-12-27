@@ -241,6 +241,33 @@ func (a *App) nextAccount(tool adapter.Tool, accounts []AccountView, now int64) 
 	return next
 }
 
+// NextAccount is the account to switch to when none is named: the one automatic
+// switching would take, its quota confirmed with the provider. It is "" when
+// none is left.
+func (a *App) NextAccount(tool adapter.Tool) (string, error) {
+	if err := a.CheckAction(tool, "switch"); err != nil {
+		return "", err
+	}
+	p, err := a.State.GetPointer(string(tool))
+	if err != nil {
+		return "", err
+	}
+	return a.pickNext(tool, p.StableID), nil
+}
+
+// PreviousAccount is the account the tool was switched from last, or "".
+func (a *App) PreviousAccount(tool adapter.Tool) (string, error) {
+	p, err := a.State.GetPointer(string(tool))
+	if err != nil {
+		return "", err
+	}
+	store, err := a.usageStore()
+	if err != nil {
+		return "", err
+	}
+	return store.Previous(context.Background(), string(tool), p.StableID)
+}
+
 func hideOverviewAccount(_ adapter.Tool, ac state.Account) bool {
 	return strings.HasPrefix(ac.StableID, "desktop:")
 }

@@ -1,10 +1,14 @@
 package app
 
 import (
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"qswitch/internal/adapter"
 	"qswitch/internal/quota"
+	"qswitch/internal/state"
 )
 
 func TestNextAccountFollowsTheOrderOfAutomaticSwitching(t *testing.T) {
@@ -46,5 +50,47 @@ func TestNextAccountFollowsTheOrderOfAutomaticSwitching(t *testing.T) {
 				t.Fatalf("next %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSwitchToTheNextAccountAndBack(t *testing.T) {
+	a, _ := setup(t)
+	for _, id := range []string{"acc-b", "acc-a"} { // acc-a is in use at last
+		writeCodex(t, a.UserHome, id, id+"@example.test")
+		if _, _, err := a.Capture(adapter.Codex); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := http.StatusOK
+	a.HTTP.Client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		body := `{"rate_limit":{"primary_window":{"used_percent":12},"secondary_window":{"used_percent":0}}}`
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: req}, nil
+	})}
+	next, err := a.NextAccount(adapter.Codex)
+	if err != nil || next != "acc-b" {
+		t.Fatalf("next %q, %v", next, err)
+	}
+	if err := a.Switch(adapter.Codex, next, adapter.RestoreOpts{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := a.PreviousAccount(adapter.Codex); err != nil || back != "acc-a" {
+		t.Fatalf("previous %q, %v", back, err)
+	}
+	if back, err := a.PreviousAccount(adapter.Grok); err != nil || back != "" {
+		t.Fatalf("previous of a tool that never switched: %q, %v", back, err)
+	}
+	if _, err := a.NextAccount(adapter.ZCode); err == nil {
+		t.Fatal("offers to switch a tool that cannot")
+	}
+}
+
+func TestAccountsByTheNameTheyAreShownWith(t *testing.T) {
+	ac := state.Account{Tool: "codex", StableID: "ws-1", Email: "ash@example.test", PlanHint: "team"}
+	if shown := "ash@example.test/" + quota.DisplayPlan("codex", "team"); !accountRefMatch(ac, shown) || accountRefMatch(ac, "ash@example.test/Plus") {
+		t.Errorf("%s does not find the account", shown)
+	}
+	a, _ := setup(t)
+	if err := a.Switch(adapter.Codex, "nobody@example.test", adapter.RestoreOpts{}, false); err == nil || !strings.Contains(err.Error(), "没有收录这个 Codex 账号") || strings.Contains(err.Error(), "vault") {
+		t.Errorf("a name nobody has: %v", err)
 	}
 }

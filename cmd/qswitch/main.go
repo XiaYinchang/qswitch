@@ -192,6 +192,10 @@ func run(args []string) int {
 		if t, ok := flagTool(rest); ok {
 			tool = string(t)
 		}
+		if terminal() {
+			fmt.Print(accountTable(a.Overview().Tools, time.Now()))
+			return 0
+		}
 		fmt.Print(a.List(tool))
 		return 0
 	case "status":
@@ -252,28 +256,7 @@ func run(args []string) int {
 		}
 		return printStatus(a, selected, has(rest, "--json"))
 	case "switch":
-		if len(rest) < 2 {
-			fmt.Fprintln(os.Stderr, "usage: qswitch switch <tool> <id|account> [--force-align] [--allow-stale-cli] [--kill-cli] [--cli-only]")
-			fmt.Fprintln(os.Stderr, "  桌面空闲无法确认时阻止切换；请先退出关联桌面 App")
-			fmt.Fprintln(os.Stderr, "  --cli-only 只写 CLI 登录文件，不动桌面 App")
-			fmt.Fprintln(os.Stderr, "  same email with personal+team workspaces: pass chatgpt_account_id")
-			return 2
-		}
-		t, err := adapter.ParseTool(rest[0])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 2
-		}
-		opts := adapter.RestoreOpts{
-			ForceAlign:    has(rest, "--force-align"),
-			AllowStaleCLI: has(rest, "--allow-stale-cli"),
-			CLIOnly:       has(rest, "--cli-only"),
-		}
-		err = a.Switch(t, rest[1], opts, has(rest, "--kill-cli"))
-		if t == adapter.Antigravity && err == nil {
-			fmt.Println("Antigravity 账号已切换。如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。")
-		}
-		return fail(err)
+		return switchCmd(a, selected, rest[1:])
 	case "apply":
 		var t adapter.Tool
 		if x, ok := flagTool(rest); ok {
@@ -488,7 +471,11 @@ func printStatus(a *app.App, selected adapter.Tool, asJSON bool) int {
 		view.NativeUsage = native
 		return fail(json.NewEncoder(os.Stdout).Encode(view))
 	}
-	fmt.Print(a.Status())
+	if terminal() {
+		fmt.Print(statusTable(a.Overview().Tools, time.Now()))
+	} else {
+		fmt.Print(a.Status())
+	}
 	if native != "" {
 		fmt.Println(native)
 	}
@@ -506,12 +493,14 @@ func help() {
   qswitch run claude [args...] # 受管会话：安全切号后恢复原会话
   qswitch run antigravity [args...] # 启动原生 agy，会话空闲时与桌面共用账号切换
   qswitch sessions [--json] [--forget <runner>]  # 查看受管会话及切换阻塞原因；删掉已结束会话留下的记录
-  qswitch list [--tool ...]
-  qswitch status [--tool ...] [--json]  # JSON 含账号额度明细
+  qswitch list [--tool ...]    # 每个号的额度和重置时间，标出在用的和下一个
+  qswitch status [--tool ...] [--json]  # 各工具在用的号；JSON 含账号额度明细
   qswitch probe [--tool ...] [--account <id|account>] [--json]
   qswitch usage [--by day|project|model] [--days 30] [--tool ...] [--json|--csv]  # 本机 token 用量，按公开 API 价折算
   qswitch history [--limits] [--days 90] [--tool ...] [--json|--csv]  # 每个号各周期用掉多少、撞限额的时段
-  qswitch switch <tool> <id|account> [--force-align] [--allow-stale-cli] [--kill-cli]
+  qswitch switch <tool>        # 切到自动切换会选的下一个
+  qswitch switch <tool> -      # 切回上一个
+  qswitch switch <tool> <id|account> [--force-align] [--allow-stale-cli] [--kill-cli] [--cli-only]
   qswitch apply [--tool ...] [--kill-cli]
   qswitch enable-auto [--tool ...]
   qswitch disable-auto [--tool ...]
