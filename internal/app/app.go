@@ -420,6 +420,9 @@ func (a *App) loadBlob(tool adapter.Tool, ref string) (adapter.Blob, error) {
 		return adapter.Blob{}, err
 	}
 	raw, err := a.Vault.Get(string(tool), id)
+	if _, unknown := a.State.GetAccount(string(tool), id); unknown != nil && errors.Is(err, os.ErrNotExist) {
+		return adapter.Blob{}, fmt.Errorf("没有收录这个 %s 账号：%s（运行 qswitch list --tool %s 查看有哪些）", usage.ToolName(string(tool)), ref, tool)
+	}
 	if err != nil {
 		return adapter.Blob{}, fmt.Errorf("account %s/%s: %w", tool, ref, err)
 	}
@@ -489,6 +492,9 @@ func accountRefMatch(ac state.Account, ref string) bool {
 			return true
 		}
 		if ac.PlanHint != "" {
+			if strings.EqualFold(label+"/"+quota.DisplayPlan(ac.Tool, ac.PlanHint), ref) {
+				return true // as list and the page write it
+			}
 			label += "/" + ac.PlanHint
 			if label == ref || (len(ac.StableID) >= 8 && ref == label+"/"+ac.StableID[:8]) {
 				return true

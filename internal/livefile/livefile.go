@@ -6,7 +6,19 @@ import (
 	"path/filepath"
 )
 
+// AtomicWrite replaces the file and returns once the new content is on disk.
 func AtomicWrite(path string, data []byte, mode os.FileMode) error {
+	return replace(path, data, mode, true)
+}
+
+// Replace swaps the file in one step too, but leaves writing it out to the
+// system. It is for content that comes again by itself: a power failure may
+// lose it, and nobody waits for a slow disk meanwhile.
+func Replace(path string, data []byte, mode os.FileMode) error {
+	return replace(path, data, mode, false)
+}
+
+func replace(path string, data []byte, mode os.FileMode, sync bool) error {
 	if mode == 0 {
 		mode = 0o600
 	}
@@ -28,15 +40,20 @@ func AtomicWrite(path string, data []byte, mode os.FileMode) error {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
+	if sync {
+		if err := tmp.Sync(); err != nil {
+			tmp.Close()
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(name, path); err != nil {
 		return err
+	}
+	if !sync {
+		return nil
 	}
 	d, err := os.Open(dir)
 	if err != nil {

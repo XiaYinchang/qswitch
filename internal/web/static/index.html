@@ -27,6 +27,12 @@
       .split { display: flex; height: 100%; }
       .accounts { flex: none; width: 300px; overflow-y: auto; border-right: 1px solid var(--dk-line); }
       .accounts .marks { margin-top: 3px; }
+      .accounts .left { margin-top: 2px; }
+      /* A machine and what is in use on it. */
+      .machine > header > a { flex: 1; min-width: 0; color: inherit; }
+      .machine > header > a > * { display: block; }
+      .machine .dk-row { min-height: 0; }
+      .machine .dk-row-side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
       .detail { flex: 1; min-width: 0; overflow-y: auto; }
       .account-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; }
       .account-head > :first-child { flex: 1 1 260px; min-width: 0; }
@@ -34,6 +40,7 @@
       #root > .dk-empty { height: 100%; }
       /* How old the state is, along the foot of the page while all is well. */
       .foot { order: 1; flex: none; padding: 5px 16px; border-top: 1px solid var(--dk-line); color: var(--dk-fg3); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+      #toolMessage > .dk-btn { flex: none; max-width: 50%; margin-left: auto; }
       #globalNotice.dk-notice { flex: none; margin: 12px 16px; overflow-wrap: anywhere; }
 
       .quota { display: grid; gap: 16px; padding: 14px 16px; }
@@ -120,9 +127,10 @@
            nobody waits for is not drawn like one of unread things. */
         .dk-nav > .dk-nav-item > span:first-of-type { max-width: 100%; }
         #toolNav > .dk-nav-item > .dk-count { background: var(--dk-line); color: var(--dk-fg2); }
+        .dk-nav > .dk-nav-item > .dk-dot { position: absolute; margin: -20px 0 0 -30px; }
         #viewTitle { max-width: calc(100vw - 250px); }
         .split { display: block; overflow-y: auto; }
-        .accounts { width: auto; max-height: 264px; border-right: 0; border-bottom: 1px solid var(--dk-line); }
+        .accounts { width: auto; border-right: 0; border-bottom: 1px solid var(--dk-line); }
         .detail { overflow: visible; }
         .groups .quota { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
@@ -195,7 +203,8 @@
           <h1 class="dk-title cut" id="viewTitle">账号管理</h1>
           <span class="dk-count" id="viewCount" hidden></span>
           <div class="dk-filters">
-            <span class="dk-badge phone" id="environmentName" hidden></span>
+            <a class="dk-badge phone" id="environmentName" href="#environments" data-view="environments" data-focus="environment-name" hidden></a>
+            <a class="dk-badge danger phone" id="signInAgain" href="#environments" data-view="environments" data-focus="sign-in-again" hidden></a>
             <span class="dk-badge" id="connection" role="status">正在连接</span>
             <span id="toolStatus"></span>
           </div>
@@ -301,6 +310,7 @@
         targetErrors: new Map(),
         reportRequests: new Map(),
         reportMessages: new Map(),
+        held: new Map(), // states newer than the control plane's
         envID: "",
         apiBase: "",
         epoch: 0,
@@ -422,8 +432,8 @@
           ? requested
           : tools[0]?.tool || "";
       }
-      // "#codex" is a tool, "#codex/<account ID>" one account of it. Links from
-      // Deck name the account; the page itself keeps only the tool.
+      // "#codex" is a tool, "#codex/<account ID>" one account of it, which the
+      // page adds once another account than the one in use is looked at.
       function hashTarget() {
         try {
           const hash = decodeURIComponent(location.hash.slice(1)), at = hash.indexOf("/");
@@ -442,7 +452,12 @@
         state.usage.tool = tool || "";
       }
       function viewHash() {
-        if (state.view !== "usage") return encodeURIComponent(state.view);
+        if (state.view !== "usage") {
+          const id = state.selected.get(state.view), accounts = toolView(state.view)?.accounts || [];
+          const usual = (accounts.find((a) => a.live) || accounts[0])?.stable_id;
+          const named = id !== usual && accounts.some((a) => a.stable_id === id);
+          return encodeURIComponent(state.view) + (named ? "/" + encodeURIComponent(id) : "");
+        }
         const { days, tool } = state.usage;
         return "usage" + (days !== 30 || tool ? "/" + days : "") + (tool ? "/" + encodeURIComponent(tool) : "");
       }
@@ -499,6 +514,51 @@
           hour12: false,
         }).format(d);
       }
+      function untilText(seconds) {
+        const left = Number(seconds) - Date.now() / 1000;
+        if (!(left > 0)) return "";
+        if (left < 3600) return Math.ceil(left / 60) + " 分钟后";
+        return left < 172800 ? Math.round(left / 3600) + " 小时后" : Math.round(left / 86400) + " 天后";
+      }
+      function resetText(seconds) {
+        if (!seconds) return "重置时间未知";
+        const left = untilText(seconds);
+        return left ? `重置 ${fmtTime(seconds)}（${left}）` : `${fmtTime(seconds)} 已到重置时间`;
+      }
+      const sideWindows = new Set(["weekly_sonnet", "weekly_opus", "extra_usage"]);
+      // One line that tells accounts apart: the window that runs out first.
+      function leftText(ac) {
+        if (ac.class === "expired" || ac.class === subscriptionRequired) return "";
+        const most = (rows) => rows.filter((b) => b.class !== "disabled" && !sideWindows.has(b.id) && clampPct(b.used_pct) != null)
+          .reduce((a, b) => (a && clampPct(a.used_pct) >= clampPct(b.used_pct) ? a : b), null);
+        if (ac.tool === "antigravity") {
+          const rows = quotaBuckets(ac);
+          return [["Gemini", most(rows.slice(0, 2))], ["第三方", most(rows.slice(2))]]
+            .filter(([, b]) => b).map(([name, b]) => `${name} ${usedText(b.used_pct)}`).join("，");
+        }
+        const known = ["ok", "soft", "exhausted"].includes(ac.class) && clampPct(ac.used_pct) != null;
+        const tight = most(quotaBuckets(ac)) || (known ? { id: "", used_pct: ac.used_pct, resets_at: ac.resets_at } : null);
+        if (!tight) return "";
+        const left = untilText(tight.resets_at);
+        return [(tight.id ? bucketLabel(tight.id) + " " : "") + usedText(tight.used_pct), left && left + "重置"].filter(Boolean).join(" · ");
+      }
+      // What only the owner can settle, on a machine that is there: an account to
+      // sign in to, or a tool whose accounts are all used up.
+      const mustSignIn = (tool) => (tool.accounts || []).filter((a) => a.class === "expired" && !a.derived && !a.desktop);
+      function trouble(tool) {
+        const expired = mustSignIn(tool), accounts = tool.accounts || [];
+        if (expired.length) return { tone: "danger", text: `${expired.length} 个账号需要重新登录` };
+        if (!tool.derived_from && accounts.length && accounts.every((a) => a.class === "exhausted")) return { tone: "warn", text: "账号都已耗尽" };
+        return null;
+      }
+      function machineTrouble(env) {
+        if (!state.controlPlane || snapshotIsStale(env)) return null;
+        const found = (env.snapshot.overview.tools || []).map((tool) => [tool, trouble(tool)]).filter(([, t]) => t);
+        if (!found.length) return null;
+        return { tone: found.some(([, t]) => t.tone === "danger") ? "danger" : "warn",
+          text: found.map(([tool, t]) => `${toolTitle(tool.tool)}：${t.text}`).join("；") };
+      }
+      const troubleDot = (t) => (t ? `<span class="dk-dot ${t.tone}" role="img" aria-label="${attr(t.text)}" title="${attr(t.text)}"></span>` : "");
       function quotaBuckets(ac) {
         const rows = ac.buckets || [];
         return ac.tool === "antigravity"
@@ -600,7 +660,7 @@
           return `<div class="quota-label"><span>${attr(bucketLabel(b.id))}</span><span>当前不适用</span></div>`;
         const p = clampPct(b.used_pct),
           label = bucketLabel(b.id);
-        return `<div><div class="quota-label"><span>${attr(label)}</span><span class="dk-num">${usedText(p)}</span></div><div class="dk-meter ${usedTone(p)}" role="meter" aria-label="${attr(label)}" ${p == null ? 'aria-valuetext="用量未知"' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${usedText(p)}"`}><i style="width:${p ?? 0}%"></i></div><div class="dk-small dk-fg3 dk-num">${b.resets_at ? "重置 " + attr(fmtTime(b.resets_at)) : "重置时间未知"}</div></div>`;
+        return `<div><div class="quota-label"><span>${attr(label)}</span><span class="dk-num">${usedText(p)}</span></div><div class="dk-meter ${usedTone(p)}" role="meter" aria-label="${attr(label)}" ${p == null ? 'aria-valuetext="用量未知"' : `aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-valuetext="${usedText(p)}"`}><i style="width:${p ?? 0}%"></i></div><div class="dk-small dk-fg3 dk-num">${attr(resetText(b.resets_at))}</div></div>`;
       }
       function groupStatus(rows, ac) {
         if (rows.some(missingWindow)) return "信息不完整";
@@ -634,9 +694,8 @@
               resets_at: ac.resets_at,
             },
           ];
-        const extra = new Set(["weekly_sonnet", "weekly_opus", "extra_usage"]),
-          primary = rows.filter((b) => !extra.has(b.id)),
-          secondary = rows.filter((b) => extra.has(b.id));
+        const primary = rows.filter((b) => !sideWindows.has(b.id)),
+          secondary = rows.filter((b) => sideWindows.has(b.id));
         return `<div class="dk-card quota">${primary.map(quotaRow).join("")}</div>${secondary.length ? `<details class="dk-fold fold" data-detail="extra-quota"><summary data-focus="extra-quota">专项额度与额外用量</summary><div class="stack"><div class="dk-card quota">${secondary.map(quotaRow).join("")}</div><p class="dk-small dk-fg2">这些额度单独展示，不作为自动切换门限。</p></div></details>` : ""}`;
       }
       function pill(label, tone = "") {
@@ -710,7 +769,7 @@
           disabled = !cap.available || !canWrite() || busy(tool.tool);
         return `<button class="${look}" data-act="${act}" data-tool="${attr(tool.tool)}" data-id="${attr(id)}" data-focus="${act}:${attr(id || tool.tool)}" ${disabled ? "disabled" : ""} ${!cap.available ? `title="${attr(cap.reason || "暂不可用")}"` : ""}>${label}</button>`;
       }
-      function loginGuidance(tool, label = "添加账号", look = "dk-btn primary") {
+      function loginGuidance(tool, label = "添加账号", look = "dk-btn primary", id = "") {
         const cap = capability(tool, "login");
         if (["codex", "grok"].includes(tool.tool) && cap.available)
           return actionButton(
@@ -718,7 +777,7 @@
             "login",
             label,
             "login",
-            "",
+            id,
             look,
           );
         return (
@@ -730,10 +789,12 @@
         const readOnly = Boolean(tool.derived_from || ac.derived || ac.desktop);
         const cls = quotaClass(ac);
         const forget = !ac.live && !ac.derived && !tool.derived_from;
+        const next = ac.live && ["soft", "exhausted", "expired"].includes(ac.class) && !readOnly && !tool.pending_to
+          && (tool.accounts || []).find((a) => a.stable_id === tool.next_id);
         return `<button class="dk-btn small phone" data-act="back-to-accounts" data-focus="back-to-accounts">${icon("back")}返回账号列表</button>
 <div class="account-head"><div><h2 id="accountTitle" tabindex="-1">${attr(accountLabel(ac))}</h2><div class="marks">${ac.live ? pill("当前账号", "accent") : ""}${ac.plan && ac.plan !== "-" ? pill(ac.plan) : ""}${accountStatus(ac)}${ac.desktop ? pill("桌面快照") : ""}${ac.incomplete ? pill("凭据待补齐", "warn") : ""}</div></div>
-<div class="marks">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "dk-btn" : "dk-btn soft") : ""}${forget ? `<details class="menu" data-detail="account-more"><summary class="dk-btn icon" aria-label="此账号的更多操作" title="更多" data-focus="account-more">${icon("dots")}</summary><div class="dk-menu"><button class="dk-menu-item danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div></div>
-${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === "expired" ? loginGuidance(tool, "重新登录", "dk-btn soft") : ""}${!capability(tool, "switch").available ? `<p class="dk-small dk-fg2">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}
+<div class="marks">${actionButton(tool, "probe", "查询用量", "probe", ac.stable_id)}${!ac.live && !readOnly ? actionButton(tool, "switch", "切换到此账号", "switch", ac.stable_id, cls === "expired" ? "dk-btn" : "dk-btn soft") : ""}${next ? actionButton(tool, "switch", `<span class="dk-cut">切到 ${attr(accountLabel(next))}</span>`, "switch", next.stable_id, "dk-btn soft") : ""}${forget ? `<details class="menu" data-detail="account-more"><summary class="dk-btn icon" aria-label="此账号的更多操作" title="更多" data-focus="account-more">${icon("dots")}</summary><div class="dk-menu"><button class="dk-menu-item danger" data-act="forget" data-tool="${attr(tool.tool)}" data-id="${attr(ac.stable_id)}" data-focus="forget:${attr(ac.stable_id)}" ${!canWrite() || busy(tool.tool) ? "disabled" : ""}>删除已收录账号</button></div></details>` : ""}</div></div>
+${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === "expired" ? loginGuidance(tool, "重新登录", "dk-btn soft", ac.stable_id) : ""}${!capability(tool, "switch").available ? `<p class="dk-small dk-fg2">${attr(capability(tool, "switch").reason || "当前工具不支持账号切换")}</p>` : ""}
 <details class="dk-fold fold" data-detail="account-details"><summary data-focus="account-details">账号与查询详情</summary><div class="stack"><dl class="dk-kv"><dt>账号 ID</dt><dd><code>${attr(ac.stable_id)}</code></dd><dt>认证</dt><dd>${ac.class === "expired" ? "已失效" : ac.incomplete ? "信息不完整" : "已收录"}</dd><dt>最近收录</dt><dd>${fmtTime(ac.last_captured_at) || "暂无记录"}</dd><dt>最近查询</dt><dd>${fmtTime(ac.last_probe_at || ac.last_probed_at) || "暂无记录"}</dd><dt>查询来源</dt><dd>${attr(quotaSourceNote(ac.tool, ac.last_probe_source) || ac.last_probe_source || "暂无记录")}</dd>${ac.stale_cli ? "<dt>CLI</dt><dd>登录快照偏旧，需在官方 CLI 重新登录后收录</dd>" : ""}</dl></div></details>`;
       }
       // Outer navigation and account buttons keep their identity across observations.
@@ -772,15 +833,32 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         $("toasts").appendChild(el);
         setTimeout(() => el.remove(), error ? 10000 : 4000);
       }
-      function message(tool, text, error = false) {
-        state.messages.set(actionTool(tool), { text, error });
+      // An action is a button after the text: { label, act, id }.
+      function message(tool, text, error = false, action = null) {
+        state.messages.set(actionTool(tool), { text, error, action });
         renderMessage();
       }
       function renderMessage() {
         const el = $("toolMessage");
         if (el) {
-          const value = state.messages.get(actionTool(state.view));
-          setNotice(el, value?.text, value?.error ? "danger" : "");
+          const value = state.messages.get(actionTool(state.view)), tool = toolView(state.view);
+          const id = value?.action?.id, usable = Boolean(id && tool && canWrite() && !busy(tool.tool));
+          // Drawn again only when it changes, or the button would lose the focus.
+          if (el._message !== value || el._usable !== usable) {
+            setNotice(el, value?.text, value?.error ? "danger" : "");
+            if (id && tool) {
+              const button = document.createElement("button"), name = document.createElement("span");
+              button.className = "dk-btn small";
+              Object.assign(button.dataset, { act: value.action.act, tool: tool.tool, id, focus: "message-action" });
+              button.disabled = !usable;
+              name.className = "dk-cut";
+              name.textContent = value.action.label;
+              button.appendChild(name);
+              el.appendChild(button);
+            }
+            el._message = value;
+            el._usable = usable;
+          }
         }
         if ($("loginDlg").open && ui.login.mode === "picker") {
           const value = state.messages.get(actionTool(ui.login.tool));
@@ -813,7 +891,8 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         state.online = Boolean(state.overview && !state.snapshotStale);
         state.connectionError = state.targetErrors.get(state.envID)?.reason || (!state.overview
           ? "尚未收到此节点的状态；可主动刷新，等待节点上报。"
-          : state.snapshotStale ? "当前显示历史状态，操作已暂停。" : "");
+          : !state.snapshotStale ? "" : document.hidden || !state.controlHealthy || !Number.isFinite(snapshotAge(env)) ? "当前显示历史状态，操作已暂停。"
+            : `这台机器已经 ${spanText(Math.max(60, snapshotAge(env)))}没有上报，可能关机或断网。显示的是当时的状态，恢复上报前不能操作。`);
       }
       function scheduleSnapshotExpiry() {
         clearTimeout(ui.snapshotExpiryTimer);
@@ -857,9 +936,10 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         el.title = state.lastRead ? "最近更新 " + fmtTime(state.lastRead) : "";
         setNotice($("globalNotice"), told ? "" : state.fatal || (!state.online && !state.connecting ? state.connectionError || "连接中断，操作已暂停；请刷新状态重试。" : ""), "danger");
       }
-      function environmentURL(env) {
+      function environmentURL(env, view = "") {
         const url = new URL(location.href);
         url.searchParams.set("env", env.id);
+        if (view) url.hash = encodeURIComponent(view);
         return url.pathname + url.search + url.hash;
       }
       function renderEnvironmentNav() {
@@ -872,11 +952,16 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         patchHTML(
           $("environmentNav"),
           '<div class="dk-nav-title">环境</div>' + state.environments.map((env) =>
-            `<a class="dk-nav-item" data-environment="${attr(env.id)}" data-focus="environment:${attr(env.id)}" href="${attr(environmentURL(env))}" ${env.id === state.envID ? 'aria-current="true"' : ""}>${icon("machine")}<span>${attr(env.name || env.id)}</span></a>`,
+            `<a class="dk-nav-item" data-environment="${attr(env.id)}" data-focus="environment:${attr(env.id)}" href="${attr(environmentURL(env))}" ${env.id === state.envID ? 'aria-current="true"' : ""}>${icon("machine")}<span>${attr(env.name || env.id)}</span>${troubleDot(machineTrouble(env))}</a>`,
           ).join(""),
         );
         const selected = state.environments.find((env) => env.id === state.envID);
         $("environmentName").textContent = selected?.name || state.envID;
+        // On a phone the marks on the other machines are out of sight.
+        const waiting = state.environments.filter((env) => state.controlPlane && !snapshotIsStale(env))
+          .reduce((n, env) => n + (env.snapshot.overview.tools || []).flatMap(mustSignIn).length, 0);
+        $("signInAgain").hidden = !several || !waiting || state.view === "environments";
+        $("signInAgain").textContent = `${waiting} 个要重新登录`;
         $("instanceMeta").textContent = state.instance
           ? `${state.instance.name} · ${state.instance.os || ""}\n${state.instance.version || ""}`
           : selected?.name || "";
@@ -903,7 +988,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           }
           patchHTML(
             node,
-            `${icon(toolNames[t.tool] ? t.tool : "account")}<span>${attr(toolTitle(t.tool)).replace("ChatGPT / ", '<span class="label">$&</span>')}</span><span class="dk-count">${(t.accounts || []).length}</span>`,
+            `${icon(toolNames[t.tool] ? t.tool : "account")}<span>${attr(toolTitle(t.tool)).replace("ChatGPT / ", '<span class="label">$&</span>')}</span>${state.online ? troubleDot(trouble(t)) : ""}<span class="dk-count">${(t.accounts || []).length}</span>`,
           );
           placeInBar(node, index);
           node.setAttribute(
@@ -1048,7 +1133,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           }
           patchHTML(
             row,
-            `<span class="dk-row-main"><strong>${attr(accountLabel(ac))}</strong><span class="marks">${ac.live ? pill("当前", "accent") : ""}${ac.plan && ac.plan !== "-" ? `<small class="dk-fg3">${attr(ac.plan)}</small>` : ""}${accountStatus(ac)}</span></span>`,
+            `<span class="dk-row-main"><strong>${attr(accountLabel(ac))}</strong><span class="marks">${ac.live ? pill("当前", "accent") : ""}${ac.plan && ac.plan !== "-" ? `<small class="dk-fg3">${attr(ac.plan)}</small>` : ""}${accountStatus(ac)}${ac.stable_id === tool.next_id ? `<span class="dk-badge" title="自动切换会先用它：剩余额度最早到重置时间">下一个</span>` : ""}</span>${leftText(ac) ? `<small class="left dk-num">${attr(leftText(ac))}</small>` : ""}</span>`,
           );
           row.title = accountLabel(ac);
           row.setAttribute(
@@ -1222,19 +1307,32 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         }
         render();
       }
+      // The page brings the first catalog along. Its age counts from the moment
+      // the page was asked for, which was before the server read it.
+      function firstCatalog() {
+        const text = $("firstCatalog")?.textContent;
+        if (!text) return null;
+        $("firstCatalog").textContent = "";
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      }
       function loadCatalog(force = false) {
         const pending = state.catalogRequest;
         if (pending && !force && !pending.controller.signal.aborted) return pending.promise;
         pending?.controller.abort();
+        const first = firstCatalog(), sinceStart = first ? performance.now() : 0;
         const controller = new AbortController(), request = {
-          controller, promise: null, startedAt: performance.now(), wallStartedAt: Date.now(),
+          controller, promise: null, startedAt: performance.now() - sinceStart, wallStartedAt: Date.now() - sinceStart,
         };
         state.catalogRequest = request;
         if (!state.overview) state.connecting = true;
         renderConnection();
         request.promise = (async () => {
           try {
-            const catalog = await api("api/environments", { global: true, signal: controller.signal });
+            const catalog = first || await api("api/environments", { global: true, signal: controller.signal });
             if (state.catalogRequest !== request) return false;
             validateCatalog(catalog);
             state.gateway = catalog.instance;
@@ -1243,6 +1341,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
               serverTime: catalog.server_time, maxAge: catalog.report_max_age_seconds,
               startedAt: request.startedAt, wallStartedAt: request.wallStartedAt,
             } : null;
+            if (state.controlPlane) for (const env of catalog.environments) keepHeldState(env);
             state.environments = catalog.environments;
             state.controlHealthy = true;
             state.controlError = "";
@@ -1281,6 +1380,33 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         })();
         return request.promise;
       }
+      // An operation answers with the state its machine is in afterwards. The
+      // control plane still has the one from before, so this state is shown until
+      // a later report arrives there. The clock of the machine orders the two.
+      function holdState(result, context) {
+        const overview = result?.overview || (Array.isArray(result?.tools) ? result : null);
+        if (!overview || !Number.isInteger(result.observed_at) || result.observed_at <= 0) return false;
+        validateOverview(overview, context.envID);
+        if (!state.controlPlane) {
+          acceptOverview(overview, context);
+          return isCurrent(context);
+        }
+        const clock = state.catalogClock, env = state.environments.find((entry) => entry.id === context.envID);
+        if (!clock || !env) return false;
+        const at = Math.floor(clock.serverTime + (performance.now() - clock.startedAt) / 1000);
+        const held = { observedAt: result.observed_at, snapshot: { overview, observed_at: at, received_at: at, stale: false } };
+        state.held.set(env.id, held);
+        env.snapshot = held.snapshot;
+        if (isCurrent(context)) applyControlSnapshot();
+        scheduleSnapshotExpiry();
+        return true;
+      }
+      function keepHeldState(env) {
+        const held = state.held.get(env.id);
+        if (!held) return;
+        if (env.snapshot.observed_at > held.observedAt) state.held.delete(env.id);
+        else env.snapshot = held.snapshot;
+      }
       function canRefreshReport(context = requestContext()) {
         return Boolean(state.controlPlane && state.gateway && isCurrent(context) && !state.fatal &&
           state.environments.some((env) => env.id === context.envID && env.api_base === context.apiBase));
@@ -1310,6 +1436,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
                 !["attempted", "updated", "failed", "skipped"].every((key) => Number.isSafeInteger(quota[key]) && quota[key] >= 0) ||
                 quota.attempted !== quota.updated + quota.failed))
               throw new Error("节点未确认本次额度查询结果，请重试。");
+            if (state.held.get(context.envID)?.observedAt <= result.observed_at) state.held.delete(context.envID);
             const refreshed = await loadCatalog(true);
             const env = state.environments.find((entry) => entry.id === context.envID);
             const received = refreshed && env?.snapshot?.overview &&
@@ -1340,7 +1467,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           } catch (e) {
             const env = state.environments.find((entry) => entry.id === context.envID);
             state.targetErrors.set(context.envID, { reason: "刷新失败：" + e.message, receivedAt: env?.snapshot?.received_at || 0 });
-            state.reportMessages.set(context.envID, { text: "刷新失败，可重试；已有状态仍可查看。", error: true });
+            state.reportMessages.set(context.envID, { text: env?.snapshot?.overview ? "显示的是上次上报的状态。" : "", error: true });
             if (isCurrent(context)) applyControlSnapshot();
             return false;
           } finally {
@@ -1437,7 +1564,10 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           try { data = await Promise.race([res.json(), stopped]); } catch {}
           if (controller.signal.aborted) throw new Error("请求已取消");
           if (!res.ok) {
-            const message = data.error || `请求失败（${res.status}）`;
+            // Asking for a report changes nothing, so what the gateway says about
+            // operations that may have got through does not apply.
+            const away = [502, 503, 504].includes(res.status);
+            const message = reportRefresh && away && data.result_unknown ? "连不上这台机器，可能关机或断网。" : data.error || `请求失败（${res.status}）`;
             if (!global && isCurrent(context) && res.status === 409 && /instance|实例/i.test(message)) {
               state.fatal = message;
               disconnect(message);
@@ -1555,19 +1685,20 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         render();
         try {
           const result = await api(path, { method: "POST", body, timeout: 95000, context });
-          if (!isCurrent(context)) return false;
           state.revision++;
-          const reportedProbe = state.controlPlane && path === "api/probe";
-          const fresh = reportedProbe ? await refreshReportedSnapshot(context) : await loadSnapshot(context);
+          // A machine with an older version answers without its state; then it
+          // is asked to report, and the control plane for what arrived.
+          const fresh = holdState(result, context) || (isCurrent(context) &&
+            (state.controlPlane ? await refreshReportedSnapshot(context) : await loadSnapshot(context)));
           if (!isCurrent(context)) return false;
-          if (reportedProbe && !fresh) {
-            message(tool, "查询已返回，但控制面尚未确认本次结果；保留上次记录，请刷新状态重试。", true);
+          if (state.controlPlane && !fresh) {
+            message(tool, path === "api/probe"
+              ? "查询已返回，但控制面尚未确认本次结果；保留上次记录，请刷新状态重试。"
+              : label + "已完成，但还没有读到新的状态，页面显示的是操作前的记录。", true);
             return true;
           }
-          const success = state.controlPlane && !reportedProbe
-            ? "操作已完成，状态将在下次上报后更新。"
-            : onSuccess ? onSuccess(result) : label + "完成。";
-          message(tool, success + (fresh ? "" : state.controlPlane ? " 控制面状态暂未更新，保留上次记录。" : " 操作已返回成功，但页面状态未能更新；请刷新状态核对。"), !fresh);
+          const done = onSuccess ? onSuccess(result) : label + "完成。";
+          message(tool, (done.text || done) + (fresh ? "" : " 操作已返回成功，但页面状态未能更新；请刷新状态核对。"), !fresh, fresh ? done.action : null);
           return true;
         } catch (e) {
           if (!isCurrent(context)) return false;
@@ -1603,6 +1734,16 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
               "等待会话空闲后切换本机 Antigravity 账号，不重启客户端。如果运行中的 CLI 未确认新账号，请退出 agy 后重试。",
           }[tool] || "切换前会核验账号和会话状态。"
         );
+      }
+      function switchTo(tool, ac) {
+        const from = toolView(tool)?.accounts?.find((a) => a.live && a.stable_id !== ac.stable_id);
+        return mutate(tool, "切换账号", "api/switch", { tool: actionTool(tool), id: ac.stable_id, kill_cli: true }, () => {
+          state.selected.set(tool, ac.stable_id);
+          return {
+            text: `已切换到 ${accountLabel(ac)}。` + (tool === "antigravity" ? "如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。" : ""),
+            action: from && { label: "切回 " + accountLabel(from), act: "switch-back", id: from.stable_id },
+          };
+        });
       }
       function askConfirm({
         title,
@@ -1655,12 +1796,18 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
       }
       function renderEnvironments() {
         renderHeading("环境管理", state.environments.length || "");
+        const used = (env, tool) => {
+          const live = (tool.accounts || []).find((a) => a.live), others = mustSignIn(tool).filter((a) => a !== live).length;
+          return `<a class="dk-row" data-environment="${attr(env.id)}" data-tool="${attr(tool.tool)}" data-focus="environment-tool:${attr(env.id + tool.tool)}" href="${attr(environmentURL(env, tool.tool))}"><span class="dk-row-main"><span class="dk-cut"><strong>${attr(toolTitle(tool.tool))}</strong> <span class="dk-fg2">${attr(live ? accountLabel(live) : "没有在用的账号")}</span></span>${live && leftText(live) ? `<small class="dk-num">${attr(leftText(live))}</small>` : ""}</span><span class="dk-row-side">${live ? accountStatus(live) : ""}${others ? pill(`${others} 个要重新登录`, "danger") : ""}</span></a>`;
+        };
         patchHTML($("root"),
-          `<div class="dk-page narrow stack"><div class="dk-card dk-rows">${state.environments.map((env) => {
+          `<div class="dk-page narrow stack">${state.environments.map((env) => {
             const current = env.id === state.envID, stale = state.controlPlane && snapshotIsStale(env);
             const tone = state.controlPlane ? !env.snapshot?.overview ? "" : stale ? "warn" : "ok" : current && state.online ? "ok" : "";
-            return `<a class="dk-row" data-environment="${attr(env.id)}" data-focus="environment-row:${attr(env.id)}" href="${attr(environmentURL(env))}" ${current ? 'aria-current="true"' : ""}><span class="dk-dot ${tone}"></span><span class="dk-row-main"><strong>${attr(env.name || env.id)}</strong><small class="wrap">${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : current ? state.online ? "当前环境 · 已连接" : state.connecting ? "当前环境 · 连接中" : "当前环境 · 连接中断" : "未连接"}</small></span></a>`;
-          }).join("")}</div><details class="dk-fold fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
+            const tools = (state.controlPlane ? env.snapshot?.overview?.tools : current && state.overview?.tools) || [];
+            const rows = tools.filter((tool) => tool.accounts?.length).map((tool) => used(env, tool)).join("");
+            return `<section class="dk-card machine"><header><span class="dk-dot ${tone}"></span><a data-environment="${attr(env.id)}" data-focus="environment-row:${attr(env.id)}" href="${attr(environmentURL(env))}" ${current ? 'aria-current="true"' : ""}><strong>${attr(env.name || env.id)}</strong><small class="dk-small dk-fg3">${state.controlPlane ? attr(snapshotState(env) + (snapshotTime(env.snapshot) ? " · " + snapshotTime(env.snapshot) : "")) : current ? state.online ? "已连接" : state.connecting ? "连接中" : "连接中断" : "未连接"}</small></a></header>${rows ? `<div class="dk-rows">${rows}</div>` : ""}</section>`;
+          }).join("")}<details class="dk-fold fold" data-detail="instance"><summary data-focus="instance">当前实例信息</summary><div class="stack"><dl class="dk-kv"><dt>名称</dt><dd>${attr(state.instance?.name || state.environments.find((env) => env.id === state.envID)?.name || "")}</dd><dt>版本</dt><dd>${attr(state.instance?.version || "未知")}</dd><dt>系统</dt><dd>${attr(state.instance?.os || "未知")}</dd><dt>管理工具</dt><dd>${attr((state.instance?.managed_tools || []).map(toolTitle).join("、") || "未知")}</dd></dl></div></details></div>`);
         ui.tool = "environments";
         ui.accountNodes.clear();
       }
@@ -1825,11 +1972,11 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           out.push(`<div class="pair">${barsHTML(unit + "折算金额", spans, (x) => x.sum.cost, (x) => moneyText(x.sum.cost))}${barsHTML(`${unit} token（其中缓存 ${Math.round((cached / Math.max(1, allTokens(sum))) * 100)}%）`, spans, (x) => allTokens(x.sum), (x) => tokenText(allTokens(x.sum)))}</div>`);
         } else if (!running)
           out.push(`<div class="dk-card dk-empty"><strong>近 ${days} 天没有会话日志</strong><span>统计 Claude Code、Codex、Kimi Code 和 Grok CLI 在这台机器上的会话。</span></div>`);
+        if (models.length)
+          out.push(`<div class="pair">${rankHTML("projects", "按项目", projects, "未知目录")}${rankHTML("models", "按模型", models, "未知模型")}</div>`);
         out.push(`<section class="dk-section"><header><h2>每个号用掉多少</h2></header>${recorded.length
           ? `<div class="account-uses">${recorded.map((a) => accountUseHTML(a, days)).join("")}</div>`
           : '<div class="dk-card dk-empty"><strong>还没有额度历史</strong><span>每次查到额度时会记下来，周期重置后结算用掉多少。</span></div>'}</section>`);
-        if (models.length)
-          out.push(`<div class="pair">${rankHTML("projects", "按项目", projects, "未知目录")}${rankHTML("models", "按模型", models, "未知模型")}</div>`);
         if (recorded.length || limits.length) out.push(limitsHTML(limits, accounts, days));
         return out.join("");
       }
@@ -1959,7 +2106,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         $("loginDlg").showModal();
         $("addTool").focus();
       }
-      async function startLogin(tool, opener) {
+      async function startLogin(tool, opener, account = null) {
         if (!canWrite() || busy(tool)) return;
         const previous = ui.login;
         if ($("loginDlg").open && previous.mode === "picker") opener = previous.opener;
@@ -1970,15 +2117,16 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           focusKey: opener?.dataset?.focus || previous.focusKey,
           expires: 0, polling: false, timer: null, starting: true,
           operation: { label: "等待账号授权" },
+          account, // the one that has to sign in again
         };
         const generation = login.generation;
         $("loginPicker").hidden = true;
         $("loginAuthorization").hidden = false;
         state.operations.set(operationKey(tool, login.context), login.operation);
         render();
-        $("loginTitle").textContent = `添加 ${toolTitle(tool)} 账号`;
+        $("loginTitle").textContent = account ? `重新登录 ${account.label}` : `添加 ${toolTitle(tool)} 账号`;
         $("loginHint").textContent =
-          `当前环境：${state.instance?.name || ""}。在官方授权页输入一次性代码。`;
+          `当前环境：${state.instance?.name || ""}。在官方授权页${account ? "用这个账号登录，再" : ""}输入一次性代码。`;
         $("loginCode").textContent = "…";
         $("copyLoginCode").disabled = true;
         $("loginUrl").hidden = true;
@@ -2060,17 +2208,29 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
           if (!loginCurrent(login, generation)) return;
           if (r.status === "ok") {
             again = false;
-            loginMessage("账号已添加，当前登录保持不变。");
+            // Signing in with another account than the one asked for adds that one.
+            const wrong = Boolean(login.account && r.stable_id && r.stable_id !== login.account.id);
+            // A client that runs keeps its dead login, and the new one waits.
+            const held = Boolean(login.account && r.overview?.tools?.some((tool) => tool.tool === login.tool &&
+              tool.accounts?.some((a) => a.stable_id === r.stable_id && a.class === "expired")));
+            const done = wrong ? `授权的是 ${r.email || "另一个账号"}，已收录；${login.account.label} 仍需要重新登录。`
+              : held ? `新登录已保存，但 ${toolTitle(login.tool)} 还在用失效的登录。退出正在运行的 ${toolTitle(login.tool)}，再重新登录一次。`
+              : login.account ? `${login.account.label} 已重新登录。` : "账号已添加，当前登录保持不变。";
+            loginMessage(done, wrong || held);
             $("loginCancel").textContent = "完成";
             $("loginExpiry").textContent = "授权完成";
             $("loginUrl").hidden = true;
             $("copyLoginCode").disabled = true;
             releaseLoginTool(login);
             state.revision++;
-            await loadSnapshot(login.context);
+            if (!holdState(r, login.context))
+              await (state.controlPlane ? refreshReportedSnapshot(login.context) : loadSnapshot(login.context));
             if (!loginCurrent(login, generation)) return;
-            if (visibleTools().some((tool) => tool.tool === login.tool)) selectView(login.tool);
-            message(login.tool, state.controlPlane ? "账号已添加，状态将在下次上报后更新。" : "账号已添加，当前登录保持不变。");
+            if (visibleTools().some((tool) => tool.tool === login.tool)) {
+              if (r.stable_id) state.selected.set(login.tool, r.stable_id);
+              selectView(login.tool);
+            }
+            message(login.tool, done, wrong || held);
           } else if (r.status === "error") {
             again = false;
             loginMessage(r.error || "授权未完成，请重试。", true);
@@ -2116,6 +2276,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         const context = requestContext();
         state.selected.set(tool, id);
         render();
+        replaceViewHash();
         if (window.matchMedia?.("(max-width: 720px)")?.matches) {
           requestAnimationFrame(() => {
             if (!isCurrent(context)) return;
@@ -2135,7 +2296,9 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         const environment = event.target.closest("[data-environment]");
         if (environment) {
           event.preventDefault();
-          await switchEnvironment(environment.dataset.environment);
+          const { environment: id, tool } = environment.dataset;
+          if (tool && id === state.envID) selectView(tool);
+          else await switchEnvironment(id, true, tool || hashView());
           return;
         }
         const context = requestContext();
@@ -2189,14 +2352,14 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
             return;
           }
           if (act === "login") {
-            await startLogin(tool, b);
+            const account = toolView(tool)?.accounts?.find((a) => a.stable_id === id);
+            await startLogin(tool, b, account && { id, label: accountLabel(account) });
             return;
           }
           if (act === "retry-login") {
-            const t = ui.login.tool,
-              opener = ui.login.opener;
+            const { tool: t, opener, account } = ui.login;
             await cancelLogin();
-            if (isCurrent(context)) await startLogin(t, opener);
+            if (isCurrent(context)) await startLogin(t, opener, account);
             return;
           }
           if (act === "cancel-login") {
@@ -2301,24 +2464,17 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
               { tool: actionTool(tool), enabled: !t.enabled },
               (result) => autoResult(result, tool),
             );
+          } else if (act === "switch-back" && ac) {
+            // Confirmed a moment ago, the other way round.
+            await switchTo(tool, ac);
           } else if (act === "switch" && ac) {
             askConfirm({
               title: "切换账号",
               target: accountLabel(ac),
-              impact: switchImpact(tool),
+              impact: (ac.class === "expired" ? "这个账号的登录已失效，切过去也要先重新登录才能用。" : "") + switchImpact(tool),
               label: "确认切换",
               opener: b,
-              run: () =>
-                mutate(
-                  tool,
-                  "切换账号",
-                  "api/switch",
-                  { tool: actionTool(tool), id, kill_cli: true },
-                  () =>
-                    tool === "antigravity"
-                      ? "Antigravity 本机 App 和 CLI 账号已切换。如果桌面 App 仍显示旧邮箱，请在 App 中选择 Reload。"
-                      : "账号切换已完成。",
-                ),
+              run: () => switchTo(tool, ac),
             });
           } else if (act === "forget" && ac) {
             askConfirm({
@@ -2410,7 +2566,7 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         openLinkedAccount(id, view, account);
       }
       function openLinkedAccount(env, tool, id) {
-        if (id && env === state.envID && toolView(tool)?.accounts?.some((a) => a.stable_id === id))
+        if (id && env === state.envID && state.selected.get(tool) !== id && toolView(tool)?.accounts?.some((a) => a.stable_id === id))
           selectAccount(tool, id);
       }
       async function bootstrap() {

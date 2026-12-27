@@ -293,6 +293,17 @@ func (s *Store) Switched(ctx context.Context, tool, from, to, reason string, at 
 	return err
 }
 
+// Previous returns the account that tool was switched from last, other than
+// current, or "" when no switch is recorded.
+func (s *Store) Previous(ctx context.Context, tool, current string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT account FROM events WHERE kind='switch' AND tool=? AND account<>? ORDER BY ts DESC, id DESC LIMIT 1`, tool, current).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
 // PastLimit is a stretch an account was used up, known from an older record.
 type PastLimit struct {
 	Tool, Account         string

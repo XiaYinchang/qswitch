@@ -168,9 +168,13 @@ func (a *App) enrollCodexBlob(ctx context.Context, blob adapter.Blob) (adapter.I
 	if err != nil {
 		return adapter.Identity{}, err
 	}
+	before, _ := a.State.GetAccount(string(adapter.Codex), blob.Identity.StableID)
 	err = a.saveBlob(blob)
 	if err == nil {
 		err = a.recordRefreshResult(adapter.Codex, blob.Identity.StableID, false, nil)
+	}
+	if err == nil && quota.Class(before.LastQuotaClass) == quota.Expired {
+		a.replaceEndedLogin(blob)
 	}
 	closeErr := lock.Close()
 	if err != nil {

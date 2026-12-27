@@ -373,3 +373,22 @@ func TestRecordingGivesUpInsteadOfWaiting(t *testing.T) {
 		t.Errorf("waited %v for a busy database: %v", took, err)
 	}
 }
+
+func TestPreviousAccount(t *testing.T) {
+	s := openStore(t)
+	previous := func(tool, current, want string) {
+		t.Helper()
+		if got, err := s.Previous(ctx, tool, current); err != nil || got != want {
+			t.Errorf("before %s: %q, %v, want %q", current, got, err, want)
+		}
+	}
+	previous("codex", "a", "")
+	for i, to := range []string{"b", "c", "b"} {
+		from := []string{"a", "b", "c"}[i]
+		if err := s.Switched(ctx, "codex", from, to, SwitchManual, start); err != nil { // within one second
+			t.Fatal(err)
+		}
+		previous("codex", to, from)
+	}
+	previous("grok", "b", "")
+}

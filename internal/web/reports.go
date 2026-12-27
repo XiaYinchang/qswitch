@@ -1,9 +1,11 @@
 package web
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -50,6 +52,20 @@ func (s *Server) postReport(w http.ResponseWriter, r *http.Request, id string) {
 		(r.URL.Query().Has("expected_instance") && r.URL.Query().Get("expected_instance") != id) {
 		writeErr(w, http.StatusConflict, "report instance mismatch")
 		return
+	}
+	// Tells the node that its next report may come packed (RFC 7694).
+	w.Header().Set("Accept-Encoding", "gzip")
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		unpacked, err := gzip.NewReader(http.MaxBytesReader(w, r.Body, app.MaxReportBytes))
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "report is not valid gzip")
+			return
+		}
+		// readJSON limits what comes out of it.
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{unpacked, r.Body}
 	}
 	var report app.Report
 	if !readJSON(w, r, &report) {

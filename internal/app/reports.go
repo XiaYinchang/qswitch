@@ -167,7 +167,8 @@ func (a *App) AcceptReport(id string, report Report) error {
 	if len(raw)+1 > MaxReportBytes {
 		return fmt.Errorf("%w: report exceeds size limit", ErrReportRejected)
 	}
-	return livefile.AtomicWrite(a.reportPath(id), append(raw, '\n'), 0o600)
+	// Another report follows within seconds and repairs a damaged file.
+	return livefile.Replace(a.reportPath(id), append(raw, '\n'), 0o600)
 }
 
 // ReportServerTime lets transports use the same clock as report expiry.

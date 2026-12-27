@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"qswitch/internal/adapter"
 	"strings"
@@ -60,11 +61,10 @@ func validateArguments(args []string) (adapter.Tool, error) {
 		selected = tool
 	}
 	if cmd == "switch" || cmd == "forget" || cmd == "login" {
-		need := 2
-		if cmd == "login" {
-			need = 1
+		if len(rest) == 0 && cmd == "switch" {
+			return "", errors.New(switchUsage)
 		}
-		if len(rest) < need {
+		if len(rest) == 0 || cmd == "forget" && len(rest) < 2 {
 			return "", fmt.Errorf("%s requires a tool and account where applicable", cmd)
 		}
 		tool, err := adapter.ParseTool(rest[0])
@@ -72,6 +72,11 @@ func validateArguments(args []string) (adapter.Tool, error) {
 			return "", err
 		}
 		selected = tool
+		if cmd == "switch" {
+			if _, _, _, err := switchArguments(rest[1:]); err != nil {
+				return "", err
+			}
+		}
 		if cmd == "login" && tool != adapter.Codex && tool != adapter.Grok && tool != adapter.Claude {
 			return "", fmt.Errorf("use native %s login, then qswitch capture --tool %s", tool, tool)
 		}

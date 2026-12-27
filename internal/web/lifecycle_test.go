@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,7 +113,17 @@ func TestAccountLifecycleHTTP(t *testing.T) {
 		t.Fatal("embedded UI missing")
 	}
 	request("POST", "/api/probe", map[string]string{"tool": "codex", "id": "demo-b"}, 200)
-	request("POST", "/api/switch", map[string]any{"tool": "codex", "id": "demo-b", "cli_only": true}, 200)
+	var switched struct {
+		OK         string       `json:"ok"`
+		ObservedAt int64        `json:"observed_at"`
+		Overview   app.Overview `json:"overview"`
+	}
+	if err := json.Unmarshal(request("POST", "/api/switch", map[string]any{"tool": "codex", "id": "demo-b", "cli_only": true}, 200), &switched); err != nil {
+		t.Fatal(err)
+	}
+	if switched.OK != "switched" || switched.ObservedAt == 0 || !slices.ContainsFunc(switched.Overview.Tools, func(v app.ToolView) bool { return v.Tool == "codex" && v.LiveID == "demo-b" }) {
+		t.Fatalf("the answer does not show the new account: %+v", switched)
+	}
 	p, err := a.State.GetPointer("codex")
 	if err != nil || p.StableID != "demo-b" {
 		t.Fatalf("switch pointer: %+v %v", p, err)

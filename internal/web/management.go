@@ -97,7 +97,7 @@ func (s *Server) postAuto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, err.Error())
 		return
 	}
-	writeJSON(w, 200, s.App.Overview())
+	s.writeState(w)
 }
 
 func (s *Server) getDiagnostics(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +113,30 @@ func (s *Server) getDiagnostics(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getEnvironments(w http.ResponseWriter, r *http.Request) {
+	catalog, err := s.catalog(r)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, catalog)
+}
+
+// firstCatalog puts what the page reads first into the page itself, which
+// saves a round trip through the gateway. Without it the page asks, and says
+// what is wrong. The encoder escapes < and >, so nothing in it ends the element.
+func (s *Server) firstCatalog(r *http.Request) string {
+	catalog, err := s.catalog(r)
+	if err != nil {
+		return ""
+	}
+	b, err := json.Marshal(catalog)
+	if err != nil {
+		return ""
+	}
+	return `<script type="application/json" id="firstCatalog">` + string(b) + "</script>\n    "
+}
+
+func (s *Server) catalog(r *http.Request) (map[string]any, error) {
 	x := externalOf(r)
 	instance := s.App.Instance()
 	items := []app.Environment{{ID: instance.ID, Name: instance.Name}}
@@ -120,8 +144,7 @@ func (s *Server) getEnvironments(w http.ResponseWriter, r *http.Request) {
 	if x.proxied && r.Header.Get("X-Qswitch-Portal") == "1" {
 		configured, err := s.App.Environments()
 		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
+			return nil, err
 		}
 		if len(configured) != 0 {
 			found := false
@@ -129,8 +152,7 @@ func (s *Server) getEnvironments(w http.ResponseWriter, r *http.Request) {
 				found = found || item.ID == instance.ID
 			}
 			if !found {
-				writeErr(w, 500, "environment directory does not contain the gateway instance")
-				return
+				return nil, errors.New("environment directory does not contain the gateway instance")
 			}
 			items, portal = configured, true
 		}
@@ -156,10 +178,10 @@ func (s *Server) getEnvironments(w http.ResponseWriter, r *http.Request) {
 		routes = append(routes, route)
 	}
 	_, loginRequired := s.loginRequired(r)
-	writeJSON(w, 200, map[string]any{
+	return map[string]any{
 		"instance": instance, "environments": routes, "login_required": loginRequired, "control_plane": portal,
 		"server_time": s.App.ReportServerTime(), "report_max_age_seconds": int64(app.ReportMaxAge / time.Second),
-	})
+	}, nil
 }
 
 func loginTool(r *http.Request) adapter.Tool {

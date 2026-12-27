@@ -97,14 +97,16 @@ func TestDashboardPortalRefreshWaitsForReportThenReadsCentralAgain(t *testing.T)
 `)
 }
 
+// A machine that does not answer with its state yet is asked for a report. Until
+// that has arrived, the page must not claim to show the result.
 func TestDashboardPortalMutationDoesNotPretendOldReportIsNew(t *testing.T) {
 	dashboardScript(t, controlPlaneFixtures+`
 (async()=>{
  await startPortal();const calls=[];let successFeedback=0;
- setFetch(async(path,opts)=>{calls.push({path,method:opts.method});if(opts.method==='POST'){assert.equal(path,entries[0].api_base+'capture');return response({captured:['new-account']})}assert.equal(path,'api/environments');return response(controlCatalog())});
+ setFetch(async(path,opts)=>{calls.push(path);if(path.endsWith('/capture'))return response({captured:['new-account']});if(path.endsWith('/report'))return response({instance:info(A),reported:true,observed_at:200});assert.equal(path,'api/environments');return response(controlCatalog())});
  assert.equal(await mutate('codex','收录','api/capture',{tool:'codex'},()=>{successFeedback++;return 'fresh result'}),true);
- assert.equal(successFeedback,0);assert.equal(state.lastRead,101);assert.equal(state.snapshotObservedAt,100);assert.equal(state.overview.tools[0].accounts.length,1);assert(state.messages.get('codex').text.includes('状态将在下次上报后更新'));
- assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+ assert.equal(successFeedback,0);assert.equal(state.lastRead,101);assert.equal(state.snapshotObservedAt,100);assert.equal(state.overview.tools[0].accounts.length,1);assert(state.messages.get('codex').text.includes('还没有读到新的状态'));assert.equal(state.messages.get('codex').error,true);
+ assert.deepEqual(calls,[entries[0].api_base+'capture',entries[0].api_base+'report','api/environments']);
  const updated=controlCatalog(200);updated.environments[0].snapshot.overview.tools[0].accounts.push({stable_id:'new-account',email:'new@example.test'});
  setFetch(async(path)=>{assert.equal(path,'api/environments');return response(updated)});await pollOverview();assert.equal(state.overview.tools[0].accounts.length,2);assert.equal(state.lastRead,201);
  clearTimeout(ui.overviewTimer);
@@ -131,7 +133,7 @@ func TestDashboardPortalExpiresDuringSlowCatalogRead(t *testing.T) {
  await startPortal();assert.equal(canWrite(),true);
  const pending=deferred();setFetch(()=>pending.promise);const reading=loadCatalog();
  advanceClock(59000);assert.equal(canWrite(),false,'an in-flight catalog read must not extend cached status lifetime');
- assert.equal(snapshotState(state.environments[0]),'历史状态');render();assert.equal(state.snapshotStale,true);assert($('globalNotice').textContent.includes('历史状态'));assert.equal($('refreshState').disabled,false);
+ assert.equal(snapshotState(state.environments[0]),'历史状态');render();assert.equal(state.snapshotStale,true);assert($('globalNotice').textContent.includes('1 分钟没有上报'));assert.equal($('refreshState').disabled,false);
  let posts=0;setFetch(async()=>{posts++;return response({})});await assert.rejects(api('api/switch',{method:'POST',body:{tool:'codex'}}));assert.equal(posts,0);
  pending.resolve(response(controlCatalog(200)));await reading;
  assert.equal(canWrite(),false,'request transit time must be charged even when the catalog itself carries a fresh server timestamp');
@@ -364,6 +366,125 @@ func TestDashboardPortalProbeDoesNotClaimSuccessBeforeConfirmedReport(t *testing
  assert.equal(feedback,0);assert.equal(state.messages.get('antigravity').error,true);
  assert(state.messages.get('antigravity').text.includes('尚未确认本次结果'));assert.equal(state.overview.tools[0].accounts[0].last_quota_at,100);
  assert(probeFeedback({updated:false,class:'ok',source:'backoff'},'antigravity',B+'-account').includes('本次未重新查询'));
+ clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardPortalStartsFromTheCatalogInThePage(t *testing.T) {
+	dashboardScript(t, controlPlaneFixtures+`
+(async()=>{
+ const calls=[];setFetch(async(path)=>{calls.push(path);return response(controlCatalog(200))});
+ $('firstCatalog').textContent=JSON.stringify(controlCatalog());state.gateway=null;state.envID='';state.apiBase='';
+ advanceClock(5000);await bootstrap();
+ assert.equal(calls.length,0,'the page already has what it starts with');assert.equal(canWrite(),true);assert.equal(state.lastRead,101);
+ assert.equal(Math.round(snapshotAge(state.environments[0])),6,'its age counts from the request for the page');
+ await pollOverview();assert.deepEqual(calls,['api/environments']);assert.equal(state.lastRead,201);
+ // A catalog that cannot be read must not leave the page empty.
+ $('firstCatalog').textContent='{';assert.equal(await loadCatalog(),true);assert.equal(calls.length,2);
+ clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardPortalShowsTheStateAnOperationAnswersWith(t *testing.T) {
+	dashboardScript(t, controlPlaneFixtures+`
+(async()=>{
+ const accounts=live=>['old','new'].map(id=>({tool:'codex',stable_id:id,email:id+'@example.test',class:'ok',live:id===live}));
+ const tool=live=>({tool:'codex',live_id:live,capabilities:{switch:{available:true},probe:{available:true}},accounts:accounts(live)});
+ const catalog=(at,live)=>{const c=controlCatalog(at);c.environments[0].snapshot.overview.tools=[tool(live)];return c};
+ const live=()=>state.overview.tools[0].live_id;
+ await startPortal(catalog(100,'old'));state.selected.set('codex','new');
+ const calls=[];let central=catalog(100,'old');
+ // The clock of this machine is three seconds behind the control plane.
+ setFetch(async(path,opts)=>{calls.push(path);if(path.endsWith('/switch')){const id=JSON.parse(opts.body).id;return response({ok:'switched',observed_at:id==='new'?98:110,overview:{instance:info(A),tools:[tool(id)]}})}return response(central)});
+ await switchTo('codex',accounts('old')[1]);
+ assert.deepEqual(calls,[entries[0].api_base+'switch'],'the answer is the new state');assert.equal(live(),'new');assert.equal(canWrite(),true);
+ const said=state.messages.get('codex');assert(said.text.includes('已切换到 new@example.test'));assert.equal(said.error,false);assert.deepEqual({...said.action},{label:'切回 old@example.test',act:'switch-back',id:'old'});
+ central=catalog(97,'old');await pollOverview();assert.equal(live(),'new','a report from before the switch must not bring the old account back');
+ central=catalog(98,'old');await pollOverview();assert.equal(live(),'new','nor one from the same second');
+ await switchEnvironment(B);await switchEnvironment(A);assert.equal(live(),'new');
+ central=catalog(105,'new');await pollOverview();assert.equal(live(),'new');assert.equal(state.held.size,0,'a later report takes over');
+ state.messages.set('codex',said);const button={dataset:{act:'switch-back',tool:'codex',id:'old'}};
+ await onClick({target:{closest:s=>s==='[data-act]'?button:null}});assert.equal(live(),'old');assert.equal(ui.confirm,null);assert.equal(state.messages.get('codex').action.id,'new');
+ // The state of another machine is never taken for this one.
+ setFetch(async()=>response({ok:'switched',observed_at:300,overview:overview(B)}));
+ await switchTo('codex',accounts('old')[1]);assert.equal(live(),'old');assert.equal(state.messages.get('codex').error,true);
+ clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardSignInNamesTheAccountThatNeedsIt(t *testing.T) {
+	dashboardScript(t, environmentFixtures+`
+(async()=>{
+ const expired={tool:'codex',stable_id:A+'-account',email:'alpha@example.test',class:'expired',live:true};
+ state.overview.tools[0].accounts=[expired];
+ assert(accountHTML(expired,state.overview.tools[0]).includes('data-act="login" data-tool="codex" data-id="'+A+'-account"'));
+ for(const [who,stable] of [['alpha@example.test',A+'-account'],['other@example.test','other-account']]){
+  setFetch((path,opts)=>path.endsWith('/login/codex')?Promise.resolve(response({id:'l1',url:'https://accounts.example.test/device',user_code:'CODE',expires_at:new Date(Date.now()+60000).toISOString()}))
+   :path.includes('/login/codex?')?Promise.resolve(response({status:'ok',email:who,stable_id:stable,observed_at:5,overview:{instance:info(A),tools:[{...state.overview.tools[0],accounts:[{...expired,class:stable===expired.stable_id?'ok':'expired'},...(stable===expired.stable_id?[]:[{tool:'codex',stable_id:stable,email:who,class:'ok'}])]}]}})):normalFetch(path,opts));
+  await onClick({target:{closest:s=>s==='[data-act]'?{dataset:{act:'login',tool:'codex',id:expired.stable_id}}:null}});
+  assert.equal($('loginTitle').textContent,'重新登录 alpha@example.test');
+  clearTimeout(ui.login.timer);await pollLogin(ui.login.generation);
+  const right=stable===expired.stable_id;
+  assert($('loginMsg').textContent.includes(right?'alpha@example.test 已重新登录':'alpha@example.test 仍需要重新登录'));assert.equal(state.messages.get('codex').error,!right);
+  assert.equal(state.selected.get('codex'),stable);await cancelLogin();
+ }
+ // The client runs and keeps the login that ended: that is not "signed in".
+ state.overview.tools[0].accounts=[expired];
+ setFetch((path,opts)=>path.endsWith('/login/codex')?Promise.resolve(response({id:'l2',url:'https://accounts.example.test/device',user_code:'CODE',expires_at:new Date(Date.now()+60000).toISOString()}))
+  :path.includes('/login/codex?')?Promise.resolve(response({status:'ok',email:expired.email,stable_id:expired.stable_id,observed_at:6,overview:{instance:info(A),tools:[{...state.overview.tools[0],accounts:[expired]}]}})):normalFetch(path,opts));
+ await onClick({target:{closest:s=>s==='[data-act]'?{dataset:{act:'login',tool:'codex',id:expired.stable_id}}:null}});
+ clearTimeout(ui.login.timer);await pollLogin(ui.login.generation);
+ assert($('loginMsg').textContent.includes('还在用失效的登录'));assert(!$('loginMsg').textContent.includes('已重新登录'));assert.equal(state.messages.get('codex').error,true);await cancelLogin();
+ clearTimeout(ui.overviewTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardListTellsTheAccountsApart(t *testing.T) {
+	dashboardScript(t, `
+const now=Date.now()/1000,H=3600,D=86400;
+const ac=(used,over={})=>({tool:'claude',stable_id:'x',class:'ok',used_pct:used,buckets:[{id:'5h',used_pct:12,resets_at:now+2*H},{id:'weekly',used_pct:used,resets_at:now+3*D},{id:'weekly_opus',used_pct:99,resets_at:now+D}],...over});
+assert.equal(leftText(ac(96.7)),'周额度 已用 96% · 3 天后重置','the tightest window, without those that do not decide');
+assert.equal(leftText(ac(3)),'5 小时 已用 12% · 2 小时后重置');
+assert.equal(leftText(ac(50,{class:'expired'})),'','an old number would mislead');
+assert.equal(leftText(ac(50,{buckets:[],resets_at:now+90})),'已用 50% · 2 分钟后重置');
+assert.equal(leftText(ac(0,{buckets:[],class:'unknown'})),'');
+assert.equal(leftText({tool:'antigravity',class:'ok',buckets:[{id:'gemini_5h',used_pct:40},{id:'gemini_weekly',used_pct:10},{id:'third_party_5h',used_pct:0},{id:'third_party_weekly',used_pct:80}]}),'Gemini 已用 40%，第三方 已用 80%');
+assert(resetText(now+3*D).includes('（3 天后）'));assert(resetText(now-5).includes('已到重置时间'));assert.equal(resetText(0),'重置时间未知');
+state.instance={id:'fixture-a'};state.trustedID='fixture-a';state.online=true;
+const tool={tool:'claude',capabilities:{switch:{available:true},probe:{available:true}},next_id:'b',accounts:[ac(96,{stable_id:'a',email:'a@example.test',live:true,class:'soft'}),ac(20,{stable_id:'b',email:'b@example.test'})]};
+state.overview={instance:state.instance,tools:[tool]};
+assert(accountHTML(tool.accounts[0],tool).includes('data-act="switch" data-tool="claude" data-id="b"'),'an account that runs out offers the next one');
+assert(!accountHTML({...tool.accounts[0],class:'ok'},tool).includes('data-act="switch"'));
+assert(!accountHTML(tool.accounts[0],{...tool,pending_to:'b'}).includes('切到'),'a switch is already on its way');
+assert(!accountHTML(tool.accounts[0],{...tool,next_id:undefined}).includes('切到'),'an older machine does not say which is next');
+state.view='claude';state.selected.set('claude','b');render();
+const rows=$('accountList').children.map(n=>n.innerHTML);
+assert(rows[0].includes('已用 96%'));assert(!rows[0].includes('下一个'));assert(rows[1].includes('下一个'));
+assert.equal(location.hash,'#claude/b');state.selected.set('claude','a');render();assert.equal(location.hash,'#claude','the account in use needs no name');
+assert.equal(trouble({accounts:[{class:'expired'},{class:'ok'}]}).tone,'danger');assert.equal(trouble({accounts:[{class:'exhausted'},{class:'exhausted'}]}).tone,'warn');
+assert.equal(trouble({accounts:[{class:'exhausted'},{class:'ok'}]}),null);assert.equal(trouble({derived_from:'cursor',accounts:[{class:'expired',derived:true}]}),null);
+`)
+}
+
+func TestDashboardPortalShowsEveryMachineOnOnePage(t *testing.T) {
+	dashboardScript(t, controlPlaneFixtures+`
+(async()=>{
+ const catalog=controlCatalog(),[a,b]=catalog.environments.map(env=>env.snapshot.overview.tools[0].accounts);
+ Object.assign(a[0],{tool:'codex',live:true,class:'ok',used_pct:33});
+ Object.assign(b[0],{tool:'antigravity',class:'expired'});
+ await startPortal(catalog);
+ assert($('environmentNav').innerHTML.includes('Antigravity：1 个账号需要重新登录'));assert.equal($('signInAgain').hidden,false);assert.equal($('signInAgain').textContent,'1 个要重新登录');
+ selectView('environments');const page=$('root').innerHTML;assert.equal($('signInAgain').hidden,true);
+ assert(page.includes('alpha@example.test'));assert(page.includes('已用 33%'));assert(page.includes('没有在用的账号'));assert(page.includes('1 个要重新登录'));assert(page.includes('?env='+B+'#antigravity'));
+ const open=(id,tool)=>onClick({preventDefault(){},target:{closest:s=>s==='[data-environment]'?{dataset:{environment:id,tool}}:null}});
+ await open(B,'antigravity');assert.equal(state.envID,B);assert.equal(state.view,'antigravity');
+ selectView('environments');await open(B,'antigravity');assert.equal(state.view,'antigravity');assert.equal(location.hash,'#antigravity');
+ // Nothing can be done about a machine that is away.
+ catalog.environments[1].snapshot.stale=true;setFetch(async()=>response(catalog));await loadCatalog();assert(!$('environmentNav').innerHTML.includes('重新登录'));assert.equal($('signInAgain').hidden,true);
  clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
 })().catch(e=>{console.error(e);process.exitCode=1});
 `)
