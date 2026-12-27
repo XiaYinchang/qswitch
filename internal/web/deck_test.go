@@ -546,7 +546,7 @@ globalThis.window={};
  catalog.environments[1].snapshot.overview.tools[0].accounts.push({stable_id:'team/second',email:'second@example.test'});
  location.href='https://manage.example.test/qswitch/?env='+B+'#antigravity/team%2Fsecond';
  await startPortal(catalog);
- assert.equal(state.envID,B);assert.equal(state.selected.get('antigravity'),'team/second');assert.equal(location.hash,'#antigravity');
+ assert.equal(state.envID,B);assert.equal(state.selected.get('antigravity'),'team/second');assert.equal(location.hash,'#antigravity/team%2Fsecond','a reload stays with the account');
  location.href='https://manage.example.test/qswitch/?env='+B+'#antigravity/'+B+'-account';
  await routeFromURL();assert.equal(state.selected.get('antigravity'),B+'-account');
  location.href='https://manage.example.test/qswitch/?env='+B+'#antigravity/unknown';

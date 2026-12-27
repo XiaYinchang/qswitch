@@ -165,9 +165,13 @@ func (a *App) enrollGrokBlob(ctx context.Context, blob adapter.Blob) (adapter.Id
 	if err != nil {
 		return adapter.Identity{}, err
 	}
+	before, _ := a.State.GetAccount(string(adapter.Grok), blob.Identity.StableID)
 	err = a.saveBlob(blob)
 	if err == nil {
 		err = a.recordRefreshResult(adapter.Grok, blob.Identity.StableID, false, nil)
+	}
+	if err == nil && quota.Class(before.LastQuotaClass) == quota.Expired {
+		a.replaceEndedLogin(blob)
 	}
 	closeErr := lock.Close()
 	if err != nil {

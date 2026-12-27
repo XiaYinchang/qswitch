@@ -111,3 +111,25 @@ func (a *App) loginEndedStillDue(tool adapter.Tool, pend state.Pending) (string,
 	}
 	return "", nil
 }
+
+// replaceEndedLogin gives the client the login its owner just made for the
+// account in use, whose own one has ended. Left there, the dead login would
+// go on being used and asked about, and the next switch would save it over the
+// new one. Nothing else that signs in touches the client: not another account,
+// not a login that still works, and not a client that runs, which Restore
+// refuses; the account then stays marked expired. The caller holds the tool lock.
+func (a *App) replaceEndedLogin(blob adapter.Blob) {
+	p, err := a.State.GetPointer(string(blob.Tool))
+	if err != nil || p.StableID != blob.Identity.StableID {
+		return
+	}
+	live, _, err := a.captureBlobs(blob.Tool)
+	if err != nil || liveCLIIdentity(live) != blob.Identity.StableID {
+		return // signed out, or in to another account, in the client itself
+	}
+	if err := a.Adapters[blob.Tool].Restore(a.UserHome, blob, adapter.RestoreOpts{}); err != nil {
+		a.logSwitch(blob.Tool, blob.Identity.StableID+" keeps its ended login", "%s signed in again, but the client keeps the login that ended: %v", a.accountName(blob.Tool, blob.Identity.StableID), err)
+		return
+	}
+	a.rememberFP(blob.Tool)
+}

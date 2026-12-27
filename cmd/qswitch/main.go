@@ -20,6 +20,7 @@ import (
 	"qswitch/internal/buildinfo"
 	"qswitch/internal/managed"
 	"qswitch/internal/paths"
+	"qswitch/internal/quota"
 	"qswitch/internal/web"
 )
 
@@ -325,7 +326,7 @@ func run(args []string) int {
 		if lerr != nil {
 			return fail(lerr)
 		}
-		fmt.Printf("enrolled %s %s %s (current login unchanged)\n", t, id.Email, id.StableID)
+		fmt.Printf("enrolled %s %s %s (%s)\n", t, id.Email, id.StableID, loginEffect(a, t, id.StableID))
 		return 0
 	case "forget":
 		if len(rest) < 2 {
@@ -347,6 +348,18 @@ func run(args []string) int {
 		help()
 		return 2
 	}
+}
+
+// loginEffect says what signing in changed for the client itself.
+func loginEffect(a *app.App, tool adapter.Tool, id string) string {
+	p, err := a.State.GetPointer(string(tool))
+	if err != nil || p.StableID != id {
+		return "current login unchanged"
+	}
+	if ac, err := a.State.GetAccount(string(tool), id); err == nil && ac.LastQuotaClass == string(quota.Expired) {
+		return "the running client still uses the login that ended; quit it and sign in once more"
+	}
+	return "the account in use"
 }
 
 // webCmd sets the page login. The password is asked twice with echo off, or
