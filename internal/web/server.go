@@ -308,6 +308,43 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+// nodeState is the state of this machine right after an operation, and when it
+// was read. The page shows it at once: what the control plane has stored is
+// from before the operation, until the report that follows arrives there.
+type nodeState struct {
+	app.Overview
+	ObservedAt int64 `json:"observed_at"`
+}
+
+func (s *Server) stateNow() nodeState {
+	at := s.App.ReportServerTime()
+	return nodeState{s.App.Overview(), at}
+}
+
+// writeState answers an operation whose result is the state itself.
+func (s *Server) writeState(w http.ResponseWriter) {
+	writeJSON(w, 200, s.stateNow())
+	s.reportSoon()
+}
+
+// writeDone adds the state to the result of an operation.
+func (s *Server) writeDone(w http.ResponseWriter, result map[string]any) {
+	now := s.stateNow()
+	result["overview"], result["observed_at"] = now.Overview, now.ObservedAt
+	writeJSON(w, 200, result)
+	s.reportSoon()
+}
+
+// reportSoon tells the control plane without waiting for the next interval, and
+// without holding up the answer. It does nothing where no reporting is set up.
+func (s *Server) reportSoon() {
+	ctx, cancel := context.WithTimeout(s.loginContext(), 30*time.Second)
+	go func() {
+		defer cancel()
+		_, _ = s.App.ReportNow(ctx)
+	}()
+}
+
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	body := http.MaxBytesReader(w, r.Body, 1<<20)
 	defer body.Close()
@@ -365,7 +402,7 @@ func (s *Server) postCapture(w http.ResponseWriter, r *http.Request) {
 	for _, x := range warn {
 		ws = append(ws, string(x))
 	}
-	writeJSON(w, 200, map[string]any{"captured": ids, "warnings": ws})
+	s.writeDone(w, map[string]any{"captured": ids, "warnings": ws})
 }
 
 func (s *Server) postProbe(w http.ResponseWriter, r *http.Request) {
@@ -401,7 +438,7 @@ func (s *Server) postProbe(w http.ResponseWriter, r *http.Request) {
 			s.App.ProbeHTTP(ctx, t, true)
 			s.App.ProbeRecovered(ctx, t, true)
 		}
-		writeJSON(w, 200, s.App.Overview())
+		s.writeState(w)
 		return
 	}
 	t, err := adapter.ParseTool(req.Tool)
@@ -417,7 +454,7 @@ func (s *Server) postProbe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{
+	s.writeDone(w, map[string]any{
 		"buckets": res.Buckets,
 		"updated": app.QuotaResultUpdated(res),
 		"class":   res.Class, "used_pct": res.UsedPct, "resets_at": res.ResetsAt, "source": res.Source,
@@ -448,7 +485,7 @@ func (s *Server) postForget(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]string{"ok": "forgotten"})
+	s.writeDone(w, map[string]any{"ok": "forgotten"})
 }
 
 func (s *Server) postSwitch(w http.ResponseWriter, r *http.Request) {
@@ -474,7 +511,7 @@ func (s *Server) postSwitch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]string{"ok": "switched"})
+	s.writeDone(w, map[string]any{"ok": "switched"})
 }
 
 func (s *Server) postLoginCodex(w http.ResponseWriter, r *http.Request) {
@@ -589,6 +626,8 @@ func (s *Server) getLogin(w http.ResponseWriter, r *http.Request) {
 		out["email"] = sess.Identity.Email
 		out["stable_id"] = sess.Identity.StableID
 		out["plan"] = sess.Identity.PlanHint
+		s.writeDone(w, out)
+		return
 	}
 	if sess.Status == "error" {
 		out["error"] = sess.Err

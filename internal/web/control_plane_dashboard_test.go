@@ -97,14 +97,16 @@ func TestDashboardPortalRefreshWaitsForReportThenReadsCentralAgain(t *testing.T)
 `)
 }
 
+// A machine that does not answer with its state yet is asked for a report. Until
+// that has arrived, the page must not claim to show the result.
 func TestDashboardPortalMutationDoesNotPretendOldReportIsNew(t *testing.T) {
 	dashboardScript(t, controlPlaneFixtures+`
 (async()=>{
  await startPortal();const calls=[];let successFeedback=0;
- setFetch(async(path,opts)=>{calls.push({path,method:opts.method});if(opts.method==='POST'){assert.equal(path,entries[0].api_base+'capture');return response({captured:['new-account']})}assert.equal(path,'api/environments');return response(controlCatalog())});
+ setFetch(async(path,opts)=>{calls.push(path);if(path.endsWith('/capture'))return response({captured:['new-account']});if(path.endsWith('/report'))return response({instance:info(A),reported:true,observed_at:200});assert.equal(path,'api/environments');return response(controlCatalog())});
  assert.equal(await mutate('codex','收录','api/capture',{tool:'codex'},()=>{successFeedback++;return 'fresh result'}),true);
- assert.equal(successFeedback,0);assert.equal(state.lastRead,101);assert.equal(state.snapshotObservedAt,100);assert.equal(state.overview.tools[0].accounts.length,1);assert(state.messages.get('codex').text.includes('状态将在下次上报后更新'));
- assert.deepEqual(calls.map(c=>c.method),['POST','GET']);
+ assert.equal(successFeedback,0);assert.equal(state.lastRead,101);assert.equal(state.snapshotObservedAt,100);assert.equal(state.overview.tools[0].accounts.length,1);assert(state.messages.get('codex').text.includes('还没有读到新的状态'));assert.equal(state.messages.get('codex').error,true);
+ assert.deepEqual(calls,[entries[0].api_base+'capture',entries[0].api_base+'report','api/environments']);
  const updated=controlCatalog(200);updated.environments[0].snapshot.overview.tools[0].accounts.push({stable_id:'new-account',email:'new@example.test'});
  setFetch(async(path)=>{assert.equal(path,'api/environments');return response(updated)});await pollOverview();assert.equal(state.overview.tools[0].accounts.length,2);assert.equal(state.lastRead,201);
  clearTimeout(ui.overviewTimer);
@@ -381,6 +383,55 @@ func TestDashboardPortalStartsFromTheCatalogInThePage(t *testing.T) {
  // A catalog that cannot be read must not leave the page empty.
  $('firstCatalog').textContent='{';assert.equal(await loadCatalog(),true);assert.equal(calls.length,2);
  clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardPortalShowsTheStateAnOperationAnswersWith(t *testing.T) {
+	dashboardScript(t, controlPlaneFixtures+`
+(async()=>{
+ const accounts=live=>['old','new'].map(id=>({tool:'codex',stable_id:id,email:id+'@example.test',class:'ok',live:id===live}));
+ const tool=live=>({tool:'codex',live_id:live,capabilities:{switch:{available:true},probe:{available:true}},accounts:accounts(live)});
+ const catalog=(at,live)=>{const c=controlCatalog(at);c.environments[0].snapshot.overview.tools=[tool(live)];return c};
+ const live=()=>state.overview.tools[0].live_id;
+ await startPortal(catalog(100,'old'));state.selected.set('codex','new');
+ const calls=[];let central=catalog(100,'old');
+ // The clock of this machine is three seconds behind the control plane.
+ setFetch(async(path,opts)=>{calls.push(path);if(path.endsWith('/switch')){const id=JSON.parse(opts.body).id;return response({ok:'switched',observed_at:id==='new'?98:110,overview:{instance:info(A),tools:[tool(id)]}})}return response(central)});
+ await switchTo('codex',accounts('old')[1]);
+ assert.deepEqual(calls,[entries[0].api_base+'switch'],'the answer is the new state');assert.equal(live(),'new');assert.equal(canWrite(),true);
+ const said=state.messages.get('codex');assert(said.text.includes('已切换到 new@example.test'));assert.equal(said.error,false);assert.deepEqual({...said.action},{label:'切回 old@example.test',act:'switch-back',id:'old'});
+ central=catalog(97,'old');await pollOverview();assert.equal(live(),'new','a report from before the switch must not bring the old account back');
+ central=catalog(98,'old');await pollOverview();assert.equal(live(),'new','nor one from the same second');
+ await switchEnvironment(B);await switchEnvironment(A);assert.equal(live(),'new');
+ central=catalog(105,'new');await pollOverview();assert.equal(live(),'new');assert.equal(state.held.size,0,'a later report takes over');
+ state.messages.set('codex',said);const button={dataset:{act:'switch-back',tool:'codex',id:'old'}};
+ await onClick({target:{closest:s=>s==='[data-act]'?button:null}});assert.equal(live(),'old');assert.equal(ui.confirm,null);assert.equal(state.messages.get('codex').action.id,'new');
+ // The state of another machine is never taken for this one.
+ setFetch(async()=>response({ok:'switched',observed_at:300,overview:overview(B)}));
+ await switchTo('codex',accounts('old')[1]);assert.equal(live(),'old');assert.equal(state.messages.get('codex').error,true);
+ clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}
+
+func TestDashboardSignInNamesTheAccountThatNeedsIt(t *testing.T) {
+	dashboardScript(t, environmentFixtures+`
+(async()=>{
+ const expired={tool:'codex',stable_id:A+'-account',email:'alpha@example.test',class:'expired',live:true};
+ state.overview.tools[0].accounts=[expired];
+ assert(accountHTML(expired,state.overview.tools[0]).includes('data-act="login" data-tool="codex" data-id="'+A+'-account"'));
+ for(const [who,stable] of [['alpha@example.test',A+'-account'],['other@example.test','other-account']]){
+  setFetch((path,opts)=>path.endsWith('/login/codex')?Promise.resolve(response({id:'l1',url:'https://accounts.example.test/device',user_code:'CODE',expires_at:new Date(Date.now()+60000).toISOString()}))
+   :path.includes('/login/codex?')?Promise.resolve(response({status:'ok',email:who,stable_id:stable,observed_at:5,overview:{instance:info(A),tools:[{...state.overview.tools[0],accounts:[{...expired,class:stable===expired.stable_id?'ok':'expired'},...(stable===expired.stable_id?[]:[{tool:'codex',stable_id:stable,email:who,class:'ok'}])]}]}})):normalFetch(path,opts));
+  await onClick({target:{closest:s=>s==='[data-act]'?{dataset:{act:'login',tool:'codex',id:expired.stable_id}}:null}});
+  assert.equal($('loginTitle').textContent,'重新登录 alpha@example.test');
+  clearTimeout(ui.login.timer);await pollLogin(ui.login.generation);
+  const right=stable===expired.stable_id;
+  assert($('loginMsg').textContent.includes(right?'alpha@example.test 已重新登录':'alpha@example.test 仍需要重新登录'));assert.equal(state.messages.get('codex').error,!right);
+  assert.equal(state.selected.get('codex'),stable);await cancelLogin();
+ }
+ clearTimeout(ui.overviewTimer);
 })().catch(e=>{console.error(e);process.exitCode=1});
 `)
 }

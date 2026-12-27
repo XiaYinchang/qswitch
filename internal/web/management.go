@@ -97,7 +97,7 @@ func (s *Server) postAuto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, err.Error())
 		return
 	}
-	writeJSON(w, 200, s.App.Overview())
+	s.writeState(w)
 }
 
 func (s *Server) getDiagnostics(w http.ResponseWriter, r *http.Request) {

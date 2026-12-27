@@ -1,10 +1,13 @@
 package app
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -123,7 +126,7 @@ func TestReportTransportRejectsRedirectsAndWrongAcknowledgements(t *testing.T) {
 			}))
 			defer server.Close()
 			client := &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-			err := sendReport(context.Background(), client, server.URL, strings.Repeat("s", 40), Report{ObservedAt: 100, Overview: Overview{Instance: InstanceInfo{ID: "fixture"}}})
+			_, err := sendReport(context.Background(), client, server.URL, strings.Repeat("s", 40), Report{ObservedAt: 100, Overview: Overview{Instance: InstanceInfo{ID: "fixture"}}}, false)
 			if err == nil {
 				t.Fatal("accepted an unconfirmed report")
 			}
@@ -248,4 +251,50 @@ func TestReporterCancellationAndShutdownReleaseRefreshWaiters(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A node and its control plane are updated one after the other, in any order.
+func TestReportsArePackedOnlyForAControlPlaneThatReadsThem(t *testing.T) {
+	reads := true
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		kind, body := r.Header.Get("Content-Encoding"), io.Reader(r.Body)
+		got = append(got, kind)
+		if reads {
+			w.Header().Set("Accept-Encoding", "gzip")
+			if kind == "gzip" {
+				z, err := gzip.NewReader(r.Body)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				body = z
+			}
+		}
+		var report Report
+		if err := json.NewDecoder(body).Decode(&report); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"instance_id": report.Overview.Instance.ID, "observed_at": report.ObservedAt})
+	}))
+	defer server.Close()
+	packed := false
+	send := func(want ...string) {
+		t.Helper()
+		got = nil
+		var err error
+		packed, err = sendReport(context.Background(), server.Client(), server.URL, strings.Repeat("s", 40), Report{ObservedAt: 100, Overview: Overview{Instance: InstanceInfo{ID: "fixture"}}}, packed)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("sent %q, want %q: %v", got, want, err)
+		}
+	}
+	send("")
+	send("gzip")
+	reads = false // rolled back
+	send("gzip", "")
+	send("")
+	reads = true
+	send("")
+	send("gzip")
 }

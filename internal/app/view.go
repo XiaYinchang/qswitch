@@ -48,6 +48,9 @@ type ToolView struct {
 	// Busy stays conservative when an observation fails.
 	BlockersUnavailable bool          `json:"blockers_unavailable,omitempty"`
 	Accounts            []AccountView `json:"accounts"`
+	// NextID is the account automatic switching would take, as far as the
+	// stored readings tell; a real switch asks the provider again.
+	NextID string `json:"next_id,omitempty"`
 }
 
 // ManagedView reports the sessions that qswitch coordinates during rotation.
@@ -202,6 +205,9 @@ func (a *App) Overview() Overview {
 			}
 			tv.Accounts = append(tv.Accounts, view)
 		}
+		if tv.Switchable {
+			tv.NextID = a.nextAccount(t, tv.Accounts, now)
+		}
 		if t == adapter.Cursor {
 			cursor, bot := splitCursorBotAt(tv, now, int64(max(cfg.IntervalMax(), config.IdleQuotaInterval).Seconds())+120)
 			out.Tools = append(out.Tools, cursor)
@@ -213,6 +219,26 @@ func (a *App) Overview() Overview {
 		out.Tools = append(out.Tools, tv)
 	}
 	return out
+}
+
+// nextAccount orders the accounts like pickNext, without asking a provider.
+func (a *App) nextAccount(tool adapter.Tool, accounts []AccountView, now int64) string {
+	next, best := "", candidate{}
+	for _, ac := range accounts {
+		class := quota.Class(ac.Class)
+		if ac.Live || ac.Desktop || ac.StaleCLI || ac.QuotaStale || ac.CoolingUntil > now || class != quota.OK && class != quota.Soft ||
+			ac.Incomplete && (tool != adapter.Cursor || a.cursorDesktopSync()) {
+			continue
+		}
+		c := candidate{rank: 1, usedPct: ac.UsedPct, expiresAt: quotaExpiry(ac.Buckets, now)}
+		if class == quota.OK {
+			c.rank = 0
+		}
+		if next == "" || c.better(best) {
+			next, best = ac.StableID, c
+		}
+	}
+	return next
 }
 
 func hideOverviewAccount(_ adapter.Tool, ac state.Account) bool {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,7 +84,7 @@ func (a *App) runReporter(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var lastObserved int64
-	var failed bool
+	var failed, packed bool
 	publish := func(ctx context.Context) reportResult {
 		if ctx.Err() != nil {
 			return reportResult{err: ctx.Err()}
@@ -113,7 +114,7 @@ func (a *App) runReporter(ctx context.Context, interval time.Duration) {
 		if ctx.Err() != nil {
 			return reportResult{err: ctx.Err()}
 		}
-		err = sendReport(ctx, client, endpoint, cfg.Token, report)
+		packed, err = sendReport(ctx, client, endpoint, cfg.Token, report, packed)
 		if err != nil {
 			if !failed && a.Log != nil {
 				a.Log("control-plane status report failed")
@@ -166,33 +167,59 @@ func reportEndpoint(cfg config.Reporting, id string) (string, error) {
 	return u.String(), nil
 }
 
-func sendReport(ctx context.Context, client *http.Client, endpoint, token string, report Report) error {
+// sendReport returns whether the next report may go packed. A control plane
+// says so in its answers; one that was rolled back to a version that cannot
+// read packed reports gets the same report again as it is.
+func sendReport(ctx context.Context, client *http.Client, endpoint, token string, report Report, packed bool) (bool, error) {
 	body, err := json.Marshal(report)
 	if err != nil {
-		return errors.New("无法编码节点状态")
+		return packed, errors.New("无法编码节点状态")
 	}
+	if packed {
+		status, _, err := postReport(ctx, client, endpoint, token, report, pack(body), true)
+		if status != http.StatusBadRequest && status != http.StatusUnsupportedMediaType {
+			return true, err
+		}
+	}
+	_, packed, err = postReport(ctx, client, endpoint, token, report, body, false)
+	return packed, err
+}
+
+func pack(body []byte) []byte {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	_, _ = z.Write(body) // into memory
+	_ = z.Close()
+	return b.Bytes()
+}
+
+func postReport(ctx context.Context, client *http.Client, endpoint, token string, report Report, body []byte, packed bool) (status int, takesPacked bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("无法创建节点上报请求")
+		return status, false, errors.New("无法创建节点上报请求")
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-Qswitch-Instance", report.Overview.Instance.ID)
 	req.Header.Set("Content-Type", "application/json")
+	if packed {
+		req.Header.Set("Content-Encoding", "gzip")
+	}
 	res, err := client.Do(req)
 	if err != nil {
-		return errors.New("无法连接控制面，上报将在下个周期重试")
+		return status, false, errors.New("无法连接控制面，上报将在下个周期重试")
 	}
 	defer res.Body.Close()
+	status, takesPacked = res.StatusCode, strings.Contains(res.Header.Get("Accept-Encoding"), "gzip")
 	if res.StatusCode != http.StatusOK {
 		io.Copy(io.Discard, io.LimitReader(res.Body, 1024))
-		return errors.New("控制面未接受节点状态")
+		return status, false, errors.New("控制面未接受节点状态")
 	}
 	var ack struct {
 		InstanceID string `json:"instance_id"`
 		ObservedAt int64  `json:"observed_at"`
 	}
 	if json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&ack) != nil || ack.InstanceID != report.Overview.Instance.ID || ack.ObservedAt != report.ObservedAt {
-		return errors.New("控制面未确认该节点的本次上报")
+		return status, false, errors.New("控制面未确认该节点的本次上报")
 	}
-	return nil
+	return status, takesPacked, nil
 }

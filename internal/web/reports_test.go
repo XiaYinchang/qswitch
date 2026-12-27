@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -211,5 +213,35 @@ func TestManualReportingUsesNormalInstanceGuard(t *testing.T) {
 	r.Header.Set(instanceHeader, a.Instance().ID)
 	if w := do(s.Handler(), r); w.Code != 503 || strings.Contains(w.Body.String(), reportNodeToken) {
 		t.Fatalf("disabled reporting should fail without exposing credentials: status=%d", w.Code)
+	}
+}
+
+func TestReportReceiverTakesPackedReportsWithinTheSameLimit(t *testing.T) {
+	a, s, report := reportReceiver(t)
+	packed := func(body []byte) *http.Request {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		_, _ = z.Write(body)
+		_ = z.Close()
+		r := reportRequest(report)
+		r.Body = io.NopCloser(&b)
+		r.Header.Set("Content-Encoding", "gzip")
+		return r
+	}
+	raw, _ := json.Marshal(report)
+	w := do(s.Handler(), packed(raw))
+	if w.Code != 200 || w.Header().Get("Accept-Encoding") != "gzip" {
+		t.Fatalf("packed report: %d %v", w.Code, w.Header())
+	}
+	if got, err := a.ReportSnapshot(remoteEnvironmentID); err != nil || got.Overview == nil || got.Overview.Tools[0].Accounts[0].Email != "fixture@example.test" {
+		t.Fatalf("stored %+v %v", got, err)
+	}
+	if w := do(s.Handler(), packed(bytes.Repeat([]byte(" "), app.MaxReportBytes+1))); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a small body may not grow past the limit: %d", w.Code)
+	}
+	broken := reportRequest(report)
+	broken.Header.Set("Content-Encoding", "gzip")
+	if w := do(s.Handler(), broken); w.Code != http.StatusBadRequest {
+		t.Fatalf("not gzip: %d", w.Code)
 	}
 }
