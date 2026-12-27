@@ -151,7 +151,7 @@ func TestDeckSignInReturnsToThePage(t *testing.T) {
 
 	page := do(h, with(proxied(http.MethodGet, target), session))
 	csp := page.Header().Get("Content-Security-Policy")
-	if page.Code != 200 || !strings.Contains(page.Body.String(), `id="brand" href="#" data-deck`) || !strings.Contains(page.Body.String(), `src="/qswitch/deck/shell.js" data-app="qswitch" data-k`) {
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `id="brand" href="#" data-deck`) || !strings.Contains(page.Body.String(), `src="/qswitch/deck/shell.js?v=`+contentHash(shellJS())+`" data-app="qswitch" data-k`) {
 		t.Fatalf("page without the switcher: %d", page.Code)
 	}
 	if !strings.Contains(csp, "' 'self'; style-src 'self'") {

@@ -368,3 +368,19 @@ func TestDashboardPortalProbeDoesNotClaimSuccessBeforeConfirmedReport(t *testing
 })().catch(e=>{console.error(e);process.exitCode=1});
 `)
 }
+
+func TestDashboardPortalStartsFromTheCatalogInThePage(t *testing.T) {
+	dashboardScript(t, controlPlaneFixtures+`
+(async()=>{
+ const calls=[];setFetch(async(path)=>{calls.push(path);return response(controlCatalog(200))});
+ $('firstCatalog').textContent=JSON.stringify(controlCatalog());state.gateway=null;state.envID='';state.apiBase='';
+ advanceClock(5000);await bootstrap();
+ assert.equal(calls.length,0,'the page already has what it starts with');assert.equal(canWrite(),true);assert.equal(state.lastRead,101);
+ assert.equal(Math.round(snapshotAge(state.environments[0])),6,'its age counts from the request for the page');
+ await pollOverview();assert.deepEqual(calls,['api/environments']);assert.equal(state.lastRead,201);
+ // A catalog that cannot be read must not leave the page empty.
+ $('firstCatalog').textContent='{';assert.equal(await loadCatalog(),true);assert.equal(calls.length,2);
+ clearTimeout(ui.overviewTimer);clearTimeout(ui.snapshotExpiryTimer);
+})().catch(e=>{console.error(e);process.exitCode=1});
+`)
+}

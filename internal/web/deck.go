@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"math"
 	"net/http"
 	"net/url"
@@ -126,7 +125,12 @@ func (s *Server) publicDeckRequest(r *http.Request) bool {
 
 func (s *Server) deckRoutes(w http.ResponseWriter, r *http.Request) {
 	d := s.deckFor(r)
+	read := r.Method != http.MethodPost
 	switch {
+	case read && r.URL.Path == themePath:
+		serveVersioned(w, r, styleKind, themeCSS())
+	case d != nil && read && r.URL.Path == shellPath:
+		serveVersioned(w, r, scriptKind, shellJS())
 	case d != nil:
 		// The proxy takes the mount point off the path; the kit expects it.
 		u := *r.URL
@@ -134,22 +138,20 @@ func (s *Server) deckRoutes(w http.ResponseWriter, r *http.Request) {
 		mounted := *r
 		mounted.URL = &u
 		d.routes.ServeHTTP(w, &mounted)
-	case r.URL.Path == themePath && r.Method != http.MethodPost:
-		deckkit.ThemeCSS()(w, r)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
 func themeLink(x external) string {
-	return `<link rel="stylesheet" href="` + html.EscapeString(x.path(themePath)) + `">`
+	return `<link rel="stylesheet" href="` + versionedURL(x, themePath, themeCSS()) + `">`
 }
 
 // withSwitcher turns the name of the page into the button that opens the
 // switcher. The page itself reads from that mark that it signs in through Deck.
 func withSwitcher(page string, x external) string {
 	page = strings.Replace(page, `id="brand" href="#" aria-label="qswitch 首页"`, `id="brand" href="#" data-deck aria-label="qswitch，切换工具"`, 1)
-	return strings.Replace(page, "</head>", `<script src="`+html.EscapeString(x.path(deckPath+"shell.js"))+`" data-app="`+deckID+`" data-k defer></script>
+	return strings.Replace(page, "</head>", `<script src="`+versionedURL(x, shellPath, shellJS())+`" data-app="`+deckID+`" data-k defer></script>
   </head>`, 1)
 }
 

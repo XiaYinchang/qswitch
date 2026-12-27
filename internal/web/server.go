@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -88,9 +87,11 @@ func (s *Server) Handler() http.Handler {
 	for path := range iconTypes {
 		mux.HandleFunc("GET "+path, s.icon)
 	}
+	mux.HandleFunc("GET "+scriptPath, s.script)
 	mux.HandleFunc("GET /deck/", s.deckRoutes)
 	mux.HandleFunc("POST /deck/", s.deckRoutes)
 	mux.HandleFunc("GET /", s.static)
+	routes := compressed(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -109,7 +110,7 @@ func (s *Server) Handler() http.Handler {
 		if !s.checkInstance(w, r) {
 			return
 		}
-		mux.ServeHTTP(w, r)
+		routes.ServeHTTP(w, r)
 	})
 }
 
@@ -621,18 +622,17 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := fs.ReadFile(staticFS, "static/index.html")
-	if err != nil {
+	parts := page()
+	if parts.script == "" {
 		http.Error(w, "ui missing", 500)
 		return
 	}
 	nonce := newNonce()
 	x := externalOf(r)
-	page := strings.Replace(string(b), "<script>", `<script nonce="`+nonce+`">`, 1)
-	page = strings.Replace(page, iconPlaceholder, iconLinks(x)+"\n"+themeLink(x), 1)
+	head := strings.Replace(parts.before, iconPlaceholder, iconLinks(x)+"\n"+themeLink(x), 1)
 	scripts := "'nonce-" + nonce + "'"
 	if s.deckFor(r) != nil {
-		page = withSwitcher(page, x)
+		head = withSwitcher(head, x)
 		scripts += " 'self'"
 	}
 	h := w.Header()
@@ -640,7 +640,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Qswitch", "1")
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src "+scripts+"; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-	_, _ = io.WriteString(w, page)
+	_, _ = io.WriteString(w, head+s.firstCatalog(r)+`<script nonce="`+nonce+`" src="`+versionedURL(x, scriptPath, []byte(parts.script))+`"></script>`+parts.after)
 }
 
 func newNonce() string {

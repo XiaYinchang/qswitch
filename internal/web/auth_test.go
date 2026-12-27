@@ -97,7 +97,7 @@ func sessionCookieOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 func TestLoopbackNeverAsksForPassword(t *testing.T) {
 	s, _, _ := passwordServer(t, "127.0.0.1:7432", "")
 	h := s.Handler()
-	if w := do(h, local(http.MethodGet, "/")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `api/overview`) {
+	if w := do(h, local(http.MethodGet, "/")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `src="/app.js?v=`) {
 		t.Fatalf("page: %d", w.Code)
 	}
 	if w := do(h, local(http.MethodGet, "/api/session")); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"login_required":false`) {
@@ -315,15 +315,18 @@ func TestProxiedThroughDeck(t *testing.T) {
 	r := proxied(http.MethodGet, "/")
 	r.AddCookie(ck)
 	w := do(h, r)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `api/overview`) || !strings.Contains(w.Body.String(), `api/environments`) || !strings.Contains(w.Body.String(), `catalog.login_required`) {
-		t.Fatalf("page must retain the authenticated catalog and target API entry points: %d", w.Code)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `src="/qswitch/app.js?v=`) {
+		t.Fatalf("page: %d", w.Code)
+	}
+	if code := do(h, with(proxied(http.MethodGet, scriptPath), ck)); code.Code != http.StatusOK || !strings.Contains(code.Body.String(), `api/overview`) || !strings.Contains(code.Body.String(), `api/environments`) || !strings.Contains(code.Body.String(), `catalog.login_required`) {
+		t.Fatalf("the script must retain the authenticated catalog and target API entry points: %d", code.Code)
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	nonce := strings.SplitN(csp, "'nonce-", 2)[1]
 	if i := strings.Index(nonce, "'"); i >= 0 {
 		nonce = nonce[:i]
 	}
-	if nonce == "" || !strings.Contains(w.Body.String(), `<script nonce="`+nonce+`">`) {
+	if nonce == "" || !strings.Contains(w.Body.String(), `<script nonce="`+nonce+`" src=`) {
 		t.Fatalf("csp %q does not match page", csp)
 	}
 }

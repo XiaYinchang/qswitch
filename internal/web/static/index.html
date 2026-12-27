@@ -1222,19 +1222,32 @@ ${bucketHTML(ac)}<p class="dk-small dk-fg2">${attr(quotaNote(ac))}</p>${cls === 
         }
         render();
       }
+      // The page brings the first catalog along. Its age counts from the moment
+      // the page was asked for, which was before the server read it.
+      function firstCatalog() {
+        const text = $("firstCatalog")?.textContent;
+        if (!text) return null;
+        $("firstCatalog").textContent = "";
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      }
       function loadCatalog(force = false) {
         const pending = state.catalogRequest;
         if (pending && !force && !pending.controller.signal.aborted) return pending.promise;
         pending?.controller.abort();
+        const first = firstCatalog(), sinceStart = first ? performance.now() : 0;
         const controller = new AbortController(), request = {
-          controller, promise: null, startedAt: performance.now(), wallStartedAt: Date.now(),
+          controller, promise: null, startedAt: performance.now() - sinceStart, wallStartedAt: Date.now() - sinceStart,
         };
         state.catalogRequest = request;
         if (!state.overview) state.connecting = true;
         renderConnection();
         request.promise = (async () => {
           try {
-            const catalog = await api("api/environments", { global: true, signal: controller.signal });
+            const catalog = first || await api("api/environments", { global: true, signal: controller.signal });
             if (state.catalogRequest !== request) return false;
             validateCatalog(catalog);
             state.gateway = catalog.instance;

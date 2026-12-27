@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"html"
 	"net/http"
-	"strings"
-	"time"
 )
 
 const iconPlaceholder = "<!-- qswitch-icons -->"
@@ -29,7 +27,8 @@ func publicIconRequest(r *http.Request) bool {
 	return known && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 }
 
-func iconHash(body []byte) string {
+// contentHash names a version of a file in its address.
+func contentHash(body []byte) string {
 	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:8])
 }
@@ -46,17 +45,17 @@ func iconContent(path string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		body = bytes.ReplaceAll(body, []byte(`"`+name+`"`), []byte(`"`+name+"?v="+iconHash(icon)+`"`))
+		body = bytes.ReplaceAll(body, []byte(`"`+name+`"`), []byte(`"`+name+"?v="+contentHash(icon)+`"`))
 	}
 	return body, nil
 }
 
 func iconURL(x external, path string) string {
-	url := x.path(path)
-	if body, err := iconContent(path); err == nil {
-		url += "?v=" + iconHash(body)
+	body, err := iconContent(path)
+	if err != nil {
+		return html.EscapeString(x.path(path))
 	}
-	return html.EscapeString(url)
+	return versionedURL(x, path, body)
 }
 
 func iconLinks(x external) string {
@@ -79,13 +78,5 @@ func (s *Server) icon(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "icon missing", http.StatusInternalServerError)
 		return
 	}
-	version := iconHash(body)
-	h := w.Header()
-	h.Set("Content-Type", contentType)
-	h.Set("ETag", `"`+version+`"`)
-	h.Set("Cache-Control", "public, max-age=0, must-revalidate")
-	if r.URL.Query().Get("v") == version {
-		h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	}
-	http.ServeContent(w, r, strings.TrimPrefix(r.URL.Path, "/"), time.Time{}, bytes.NewReader(body))
+	serveVersioned(w, r, contentType, body)
 }
