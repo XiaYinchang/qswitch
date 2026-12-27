@@ -70,6 +70,14 @@ type App struct {
 	// of an error is shown to the owner. May be nil.
 	Act func(ctx context.Context, item, action string) (Done, error)
 
+	// Native lets the tool's own app for phones and computers sign in through the
+	// browser. Nil if there is no such app.
+	Native *Native
+
+	// Packages are the tool's own apps that can be downloaded now, one for each
+	// system. Deck lists those of all tools in one place. May be nil.
+	Packages func(context.Context) []Package
+
 	once   sync.Once
 	client *http.Client
 	mu     sync.Mutex
@@ -118,6 +126,17 @@ type Take struct {
 	Link bool   `json:"link,omitempty"` // of use only for something with an address
 }
 
+// Package is an app of the tool to install on a phone or a computer.
+type Package struct {
+	For     string `json:"for"` // "android", "macos", "windows" or "linux"
+	Version string `json:"version,omitempty"`
+	Size    int64  `json:"size,omitempty"` // in bytes
+	At      int64  `json:"at,omitempty"`   // Unix seconds: when it was made
+	// URL is a path in the tool, below Base. The owner's browser follows it like
+	// any link: if it has to be signed in for the file, it is sent to sign in.
+	URL string `json:"url"`
+}
+
 // Done is what came of an action. Undo is the action that takes it back, if any.
 type Done struct {
 	Text string `json:"text"`
@@ -160,7 +179,8 @@ type check struct {
 }
 
 const (
-	signature    = "deck1."         // keeps the key from being used for anything else
+	signature    = "deck1." // keeps the key from being used for anything else
+	leftWindow   = 365 * 24 * time.Hour
 	recheck      = time.Minute      // how soon signing out in Deck reaches a tool
 	signInWindow = 24 * time.Hour   // to finish signing in: a tab may wait at Deck's page overnight
 	wantedWindow = 10 * time.Minute // to get back to a page after Deck was away
@@ -236,6 +256,9 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST "+p+"capture", a.relay("POST", "capture"))
 	m.HandleFunc("GET "+p+"shell.js", asset("text/javascript; charset=utf-8", shellJS))
 	m.HandleFunc("GET "+p+"theme.css", asset("text/css; charset=utf-8", themeCSS))
+	if a.Native != nil {
+		a.mountNative(m, p)
+	}
 	return m
 }
 
@@ -262,19 +285,26 @@ func asset(kind string, body []byte) http.HandlerFunc {
 
 func (a *App) signIn(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	fresh := q.Get("fresh") != ""
+	fresh, quietly := q.Get("fresh") != "", q.Get("quiet") != ""
 	next := cleanPath(q.Get("next"), a.Base+"/")
 	if c, err := r.Cookie(wantedCookie); err == nil && !fresh && next == a.Base+"/" {
 		b, _ := unb64(c.Value)
 		next = cleanPath(string(b), next)
 	}
 	if !a.reachable(0) {
+		if quietly {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
 		a.fallBack(w, r, next)
 		return
 	}
 	state, secret := random(12), random(32)
 	if q.Get("again") != "" {
 		state = again + state
+	}
+	if quietly {
+		state = quiet + state
 	}
 	// Those nobody came back for go before they make the request too long.
 	var left []*http.Cookie
@@ -296,6 +326,9 @@ func (a *App) signIn(w http.ResponseWriter, r *http.Request) {
 	if fresh {
 		to.Set("fresh", "1")
 	}
+	if quietly {
+		to.Set("quiet", "1")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, a.Hub+"/connect?"+to.Encode(), http.StatusSeeOther)
 }
@@ -309,11 +342,28 @@ const (
 // keeps no cookies would go round in circles.
 const again = "again-"
 
+// quiet marks the state of a sign-in nobody asked for: a browser that the tool let
+// in by its own, older way passes by Deck to have the switcher too. Whatever comes
+// of it, it ends at the page it came from, never at one to sign in.
+const quiet = "quiet-"
+
 func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	q := r.URL.Query()
+	quietly := strings.HasPrefix(q.Get("state"), quiet)
+	fail := func(next string) {
+		if quietly {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		a.fallBack(w, r, next)
+	}
 	retry := func(next string) {
+		if quietly {
+			fail(next)
+			return
+		}
 		if strings.HasPrefix(q.Get("state"), again) {
 			http.Error(w, "登录没有完成。请允许这个网站保存 Cookie，再重新打开页面。", http.StatusBadRequest)
 			return
@@ -330,6 +380,10 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 	secret, back, _ := strings.Cut(c.Value, ".")
 	b, _ := unb64(back)
 	next := cleanPath(string(b), a.Base+"/")
+	if quietly && q.Get("code") == "" { // nobody is signed in to Deck there
+		fail(next)
+		return
+	}
 	var out struct {
 		Token string `json:"token"`
 	}
@@ -342,7 +396,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 			retry(next)
 			return
 		}
-		a.fallBack(w, r, next)
+		fail(next)
 		return
 	}
 	s := a.verify("s", out.Token)
@@ -353,7 +407,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		s = a.verify("s", out.Token)
 	}
 	if s == nil {
-		a.fallBack(w, r, next)
+		fail(next)
 		return
 	}
 	a.mu.Lock()
@@ -363,8 +417,10 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		Name: a.cookie(), Value: out.Token, Path: a.path(), MaxAge: int(time.Until(s.Expires) / time.Second),
 		HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
 	})
-	if _, err := r.Cookie(wantedCookie); err == nil {
-		http.SetCookie(w, &http.Cookie{Name: wantedCookie, Path: a.Base + "/deck/", MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+	for _, name := range []string{wantedCookie, leftCookie} {
+		if _, err := r.Cookie(name); err == nil {
+			http.SetCookie(w, &http.Cookie{Name: name, Path: a.Base + "/deck/", MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+		}
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
@@ -382,7 +438,11 @@ func (a *App) signOut(w http.ResponseWriter, r *http.Request) {
 // ClearSession removes the session cookie, for the tool's own way to sign out.
 func (a *App) ClearSession(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{Name: a.cookie(), Path: a.path(), MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: leftCookie, Value: "1", Path: a.Base + "/deck/", MaxAge: int(leftWindow / time.Second), HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
 }
+
+// leftCookie remembers that somebody signed out here: only they sign in again.
+const leftCookie = "deck_left"
 
 // wantedCookie keeps, for a while, the page somebody was on the way to when Deck
 // could not be reached. The next sign-in that names no page of its own goes there.
@@ -481,9 +541,13 @@ func (a *App) forHub(kind string, h http.HandlerFunc) http.HandlerFunc {
 func (a *App) summary(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Summary
-		Version string `json:"version"`
-		Takes   []Take `json:"takes,omitempty"`
+		Version  string    `json:"version"`
+		Takes    []Take    `json:"takes,omitempty"`
+		Packages []Package `json:"packages,omitempty"`
 	}{Version: a.Version, Takes: a.Takes}
+	if a.Packages != nil {
+		out.Packages = a.Packages(r.Context())
+	}
 	if a.Summary != nil {
 		s, err := a.Summary(r.Context())
 		if err != nil {
@@ -547,7 +611,8 @@ func (a *App) relay(method, name string) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		_, token := a.session(r)
 		if token == "" {
-			reply(w, http.StatusUnauthorized, map[string]string{"error": "没有经 Deck 登录"})
+			_, err := r.Cookie(leftCookie)
+			reply(w, http.StatusUnauthorized, map[string]any{"error": "没有经 Deck 登录", "join": err != nil})
 			return
 		}
 		if method != "GET" && !a.sameOrigin(r) {

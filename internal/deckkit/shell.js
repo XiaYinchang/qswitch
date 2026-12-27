@@ -66,6 +66,13 @@
 
   const pressing = (item, now = Date.now()) => !!item.urgent || !!item.due && item.at * 1000 < now;
 
+  // joins says whether a browser that got into the tool by its older sign-in passes
+  // by Deck now, to have the switcher as well. That loads the page anew: only one
+  // that nobody has touched yet, once a day, and not inside of an app.
+  function joins({ error, touched, last, now, agent }) {
+    return error?.status === 401 && error.join === true && !touched && !(now - last < 864e5) && !/; wv\)/.test(agent) && /Safari\/|Firefox\//.test(agent);
+  }
+
   // fill puts what is handed over where it goes in the address of a form. What does
   // not fit says so.
   const FITS = 20000;
@@ -118,7 +125,8 @@
       { title: '这一页', rows: commands.map(command).filter((c) => matches(q, c.title)) },
       { title: '等你处理', rows: waiting.map(item) },
     ];
-    for (const id of ['deck', ...apps.map((a) => a.id)]) {
+    // Who answers late stands below those that are shown already.
+    for (const id of new Set([...(found?.order || []), 'deck', ...apps.map((a) => a.id)])) {
       const of = hits.filter((h) => h.app === id);
       if (of.length) groups.push({ title: name[id], rows: of.map((h, n) => ({ key: `hit:${id}:${n}`, app: id, title: h.title, detail: [h.kind, h.detail].filter(Boolean).join(' · '), side: h.at ? ago(h.at) : '', href: h.url })) });
     }
@@ -128,7 +136,13 @@
     return groups.filter((g) => g.rows.length);
   }
 
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows, fill }; return; }
+  // later adds what has come since to the results that are shown.
+  function later(before, query, got) {
+    const order = [...new Set([...(before?.query === query && before.order || []), ...got.hits.map((h) => h.app)])];
+    return { query, ...got, order };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows, fill, later, joins }; return; }
 
   // --- The page ------------------------------------------------------------------------
 
@@ -169,7 +183,7 @@
   async function ask(name, options) {
     const res = await fetch(root + name, { credentials: 'same-origin', cache: 'no-store', ...options });
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw Object.assign(new Error(body?.error || `没有成功（${res.status}）`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(body?.error || `没有成功（${res.status}）`), { status: res.status, join: body?.join });
     return body;
   }
 
@@ -219,7 +233,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   .foot { display: none; }
 }`;
 
-  let ui, home = null, homeError = null, found = null, read = null, selected = 0, timer = 0, asking = 0, gift = null;
+  let ui, home = null, homeError = null, found = null, read = null, selected = 0, moved = false, timer = 0, asking = 0, stop = null, gift = null;
 
   function build() {
     const host = el('deck-switcher');
@@ -230,7 +244,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     const input = el('input', { type: 'search', placeholder: '跳转、搜索，或记一件事', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go', 'aria-label': '跳转、搜索，或记一件事', role: 'combobox', 'aria-controls': 'list', 'aria-expanded': 'true', oninput: typed, onkeydown: key });
     const list = el('div', { className: 'list', id: 'list', role: 'listbox', 'aria-label': '结果' });
     const busy = el('span', { className: 'busy' });
-    const dialog = el('dialog', { 'aria-label': '切换与搜索', onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+    const dialog = el('dialog', { 'aria-label': '切换与搜索', onclick: (e) => { if (e.target === dialog) dialog.close(); }, onclose: () => { asking++; stop?.abort(); busy.classList.remove('on'); } },
       el('div', { className: 'top' }, drawing(PLAIN.search, 17), input, busy), list,
       el('div', { className: 'foot' }, el('span', {}, el('kbd', {}, '↑↓'), '选择'), el('span', {}, el('kbd', {}, '↵'), '打开'), el('span', {}, el('kbd', {}, mac ? '⌘↵' : 'Ctrl ↵'), '新标签页打开'), el('span', {}, el('kbd', {}, mac ? '⌘J' : 'Ctrl J'), '随处呼出')));
     shadow.append(dialog);
@@ -252,7 +266,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     ui.input.placeholder = gift ? '送到哪里' : '跳转、搜索，或记一件事';
     ui.input.setAttribute('aria-label', ui.input.placeholder);
     ui.input.value = text;
-    found = read = null; selected = 0;
+    found = read = null; selected = 0; moved = false;
     draw();
     ui.dialog.showModal();
     ui.input.focus();
@@ -270,7 +284,8 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   }
 
   function typed() {
-    selected = 0;
+    selected = 0; moved = false;
+    stop?.abort();
     clearTimeout(timer);
     const q = ui.input.value.trim();
     draw();
@@ -281,15 +296,23 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     timer = setTimeout(async () => {
       // What the line says is known at once, what the tools have takes longer.
       ask('read?text=' + encodeURIComponent(q)).then((got) => { if (mine === asking) { read = { query: q, ...got }; if (got.kind) draw(); } }, () => {});
-      try {
-        const got = await ask('find?q=' + encodeURIComponent(q));
-        if (mine === asking) found = { query: q, ...got };
-      } catch (e) {
-        if (mine === asking) found = { query: q, hits: [], missing: [], error: e.message };
+      // Every answer has all there is so far; those who are still at it are asked for again.
+      stop = new AbortController();
+      for (let seen = 0, more = true; more;) {
+        try {
+          const got = await ask(`find?q=${encodeURIComponent(q)}&seen=${seen}`, { signal: stop.signal });
+          if (mine !== asking) return;
+          more = got.waiting?.length > 0 && got.seen > seen;
+          seen = got.seen;
+          found = later(found, q, got);
+        } catch (e) {
+          if (mine !== asking) return;
+          more = false;
+          found = seen ? { ...found, missing: [...found.missing, ...found.waiting], waiting: [] } : { query: q, hits: [], missing: [], error: e.message };
+        }
+        ui.busy.classList.toggle('on', more);
+        draw();
       }
-      if (mine !== asking) return;
-      ui.busy.classList.remove('on');
-      draw();
     }, 220);
   }
 
@@ -298,6 +321,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     const commands = typeof window.deckCommands === 'function' ? window.deckCommands() : [];
     const groups = rows({ query, home, found, commands, here, gift, read });
     const nodes = gift ? [el('div', { className: 'gift' }, gift.title)] : [];
+    const at = moved && ui.links[selected]?.r.key;
     ui.links = [];
     if (!home && homeError) {
       if (homeError.status === 401) {
@@ -312,17 +336,22 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     }
     if (found && found.query === query.trim()) {
       if (found.error) nodes.push(el('div', { className: 'note bad' }, found.error));
-      else if (found.missing.length) nodes.push(el('div', { className: 'note' }, `${found.missing.join('、')} 没有及时返回结果`));
+      else {
+        if (found.waiting?.length) nodes.push(el('div', { className: 'note' }, `还在找 ${found.waiting.join('、')}`));
+        if (found.missing.length) nodes.push(el('div', { className: 'note' }, `${found.missing.join('、')} 没有及时返回结果`));
+      }
     }
-    const at = ui.list.scrollTop;
+    const top = ui.list.scrollTop;
     ui.list.replaceChildren(...nodes);
-    ui.list.scrollTop = at;
-    select(Math.min(selected, ui.links.length - 1), false);
+    ui.list.scrollTop = top;
+    // What was picked stays picked, wherever it stands now.
+    const still = at ? ui.links.findIndex((l) => l.r.key === at) : -1;
+    select(still < 0 ? Math.min(selected, ui.links.length - 1) : still, false);
   }
 
   function row(r) {
     const n = ui.links.length;
-    const node = el(r.href ? 'a' : 'div', { className: 'row', role: 'option', id: 'r' + n, tabIndex: -1, href: r.href, onpointermove: () => n !== selected && select(n, false), onclick: (e) => choose(r, e) },
+    const node = el(r.href ? 'a' : 'div', { className: 'row', role: 'option', id: 'r' + n, tabIndex: -1, href: r.href, onpointermove: () => { if (n !== selected) { moved = true; select(n, false); } }, onclick: (e) => choose(r, e) },
       r.app ? icon(r.app) : el('span', { className: 'glyph' }, drawing(PLAIN[r.icon], 16)),
       el('span', { className: 'text' }, el('span', { className: 'title' }, r.title), r.detail ? el('span', { className: 'detail ' + (r.app && r.key.startsWith('app:') ? r.tone || '' : '') }, r.detail) : null),
       r.side ? el('span', { className: 'side ' + (r.tone || '') }, r.side) : null,
@@ -344,7 +373,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   function key(e) {
     if (e.isComposing) return;
     const n = ui.links.length;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) select((selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moved = true; if (n) select((selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); }
     else if (e.key === 'Enter') { e.preventDefault(); const l = ui.links[selected]; if (l) choose(l.r, e, true); }
     else if (e.key === 'Escape') { e.preventDefault(); if (ui.input.value) { ui.input.value = ''; typed(); } else ui.dialog.close(); }
     e.stopPropagation();
@@ -412,7 +441,16 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   });
 
   // Have the list at hand before it is asked for.
-  setTimeout(() => { if (!home && !homeError) load(0); }, 1200);
+  let touched = false;
+  for (const kind of ['pointerdown', 'keydown', 'input', 'wheel']) addEventListener(kind, () => { touched = true; }, { capture: true, once: true, passive: true });
+  setTimeout(async () => {
+    if (!home && !homeError) await load(0);
+    let last = NaN;
+    try { last = Number(localStorage.getItem('deck-joined') ?? NaN); } catch { return; }
+    if (!joins({ error: homeError, touched, last, now: Date.now(), agent: navigator.userAgent }) || window !== top) return;
+    try { localStorage.setItem('deck-joined', Date.now()); } catch { return; }
+    location.replace(root + 'signin?quiet=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash));
+  }, 1200);
 
   window.deck = { open: (text) => open(text), send, icon, when, ago, pressing };
 })();
