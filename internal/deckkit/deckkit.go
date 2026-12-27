@@ -162,7 +162,8 @@ type check struct {
 const (
 	signature    = "deck1."         // keeps the key from being used for anything else
 	recheck      = time.Minute      // how soon signing out in Deck reaches a tool
-	signInWindow = 10 * time.Minute // to finish signing in
+	signInWindow = 24 * time.Hour   // to finish signing in: a tab may wait at Deck's page overnight
+	wantedWindow = 10 * time.Minute // to get back to a page after Deck was away
 	patience     = 15 * time.Second // for a hub far away; one that is down refuses at once
 	maxBody      = 1 << 20
 )
@@ -231,6 +232,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST "+p+"act", a.forHub("a", a.act))
 	m.HandleFunc("GET "+p+"home", a.relay("GET", "home"))
 	m.HandleFunc("GET "+p+"find", a.relay("GET", "find"))
+	m.HandleFunc("GET "+p+"read", a.relay("GET", "read"))
 	m.HandleFunc("POST "+p+"capture", a.relay("POST", "capture"))
 	m.HandleFunc("GET "+p+"shell.js", asset("text/javascript; charset=utf-8", shellJS))
 	m.HandleFunc("GET "+p+"theme.css", asset("text/css; charset=utf-8", themeCSS))
@@ -274,8 +276,20 @@ func (a *App) signIn(w http.ResponseWriter, r *http.Request) {
 	if q.Get("again") != "" {
 		state = again + state
 	}
+	// Those nobody came back for go before they make the request too long.
+	var left []*http.Cookie
+	for _, c := range r.Cookies() {
+		if strings.HasPrefix(c.Name, signInCookie) {
+			left = append(left, c)
+		}
+	}
+	if len(left) >= maxSignIns {
+		for _, c := range left {
+			http.SetCookie(w, &http.Cookie{Name: c.Name, Path: a.Base + "/deck/", MaxAge: -1, HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode})
+		}
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: "deck_signin_" + state, Value: secret + "." + b64([]byte(next)), Path: a.Base + "/deck/",
+		Name: signInCookie + state, Value: secret + "." + b64([]byte(next)), Path: a.Base + "/deck/",
 		MaxAge: int(signInWindow / time.Second), HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
 	})
 	to := url.Values{"app": {a.ID}, "state": {state}, "challenge": {Challenge(secret)}}
@@ -285,6 +299,11 @@ func (a *App) signIn(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, a.Hub+"/connect?"+to.Encode(), http.StatusSeeOther)
 }
+
+const (
+	signInCookie = "deck_signin_" // and the state: what a sign-in under way needs to end here
+	maxSignIns   = 16
+)
 
 // again marks the state of a second try, which is the last one: a browser that
 // keeps no cookies would go round in circles.
@@ -301,7 +320,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, a.SignInPath(next)+"&again=1", http.StatusSeeOther)
 	}
-	name := "deck_signin_" + q.Get("state")
+	name := signInCookie + q.Get("state")
 	c, err := r.Cookie(name)
 	if err != nil { // reloaded, or opened in another browser
 		retry(a.Base + "/")
@@ -374,7 +393,7 @@ func (a *App) fallBack(w http.ResponseWriter, r *http.Request, next string) {
 	if a.Local != "" {
 		http.SetCookie(w, &http.Cookie{
 			Name: wantedCookie, Value: b64([]byte(next)), Path: a.Base + "/deck/",
-			MaxAge: int(signInWindow / time.Second), HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
+			MaxAge: int(wantedWindow / time.Second), HttpOnly: true, Secure: a.secure(), SameSite: http.SameSiteLaxMode,
 		})
 		http.Redirect(w, r, a.Local, http.StatusSeeOther)
 		return
