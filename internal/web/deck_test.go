@@ -522,7 +522,7 @@ func TestDeckSummaryAndSearchAnswerOnlyDeck(t *testing.T) {
 	a, s, hub := deckPortal(t)
 	acceptTools(t, a, remoteEnvironmentID, deckTool("codex", deckAccount("codex", "alpha", "ok", 1)))
 	h := s.Handler()
-	for _, path := range []string{"/deck/summary", "/deck/search?q=alpha"} {
+	for _, path := range []string{"/deck/summary", "/deck/search?q=alpha", "/deck/now"} {
 		for name, change := range map[string]func(*http.Request){
 			"nobody":        func(*http.Request) {},
 			"a browser":     func(r *http.Request) { r.AddCookie(hub.cookie()) },
@@ -569,4 +569,24 @@ func TestDashboardSignsInThroughDeckWhereItIsMarked(t *testing.T) {
  const to=new URL(location.redirect);assert.equal(to.pathname,'/qswitch/deck/signin');assert.equal(to.searchParams.get('next'),here);
 })().catch(e=>{console.error(e);process.exitCode=1});
 `)
+}
+
+func TestDeckIsToldWhatIsLeftOfEveryAccount(t *testing.T) {
+	a, s, hub := deckPortal(t)
+	soon := deckAccount("codex", "empty", "exhausted", 100)
+	soon.ResetsAt = a.ReportServerTime() + 3*3600
+	acceptTools(t, a, remoteEnvironmentID, deckTool("codex", deckAccount("codex", "spare", "ok", 30), soon, current(deckAccount("codex", "used", "ok", 60))),
+		deckTool("claude", deckAccount("claude", "old", "expired", 0)))
+	var got struct{ Lines []deckkit.Hit }
+	askDeck(t, s, hub, "/deck/now", &got)
+	found := []string{}
+	for _, l := range got.Lines {
+		if l.Kind == "账号" {
+			found = append(found, l.Title+" "+l.Detail)
+		}
+	}
+	want := []string{"used@example.test Codex · Node · 正在用 · 剩 40%", "empty@example.test Codex · Node · 剩 0% · 约 3 小时后恢复", "spare@example.test Codex · Node · 剩 70%", "old@example.test Claude · Node · 要重新登录"}
+	if strings.Join(found, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q", found)
+	}
 }

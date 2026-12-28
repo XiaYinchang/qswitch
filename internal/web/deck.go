@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,7 +46,7 @@ func (s *Server) openDeck(cfg config.Deck) {
 	if d == nil {
 		return
 	}
-	d.Summary, d.Search, d.Days = s.deckSummary, s.deckSearch, s.deckDays
+	d.Summary, d.Search, d.Days, d.Now = s.deckSummary, s.deckSearch, s.deckDays, s.deckNow
 	if s.App.DataDir != "" {
 		// Only the public key. The line to Deck may be slow or down at a
 		// restart, which must not sign anybody out.
@@ -338,14 +339,79 @@ func deckRecovery(tool app.ToolView, now time.Time) []string {
 	if first == 0 {
 		return nil
 	}
-	left := time.Unix(first, 0).Sub(now)
+	return []string{deckAfter(first, now) + "恢复"}
+}
+
+func deckAfter(at int64, now time.Time) string {
+	left := time.Unix(at, 0).Sub(now)
 	switch {
 	case left < time.Hour:
-		return []string{fmt.Sprintf("约 %d 分钟后恢复", int(math.Ceil(left.Minutes())))}
+		return fmt.Sprintf("约 %d 分钟后", int(math.Ceil(left.Minutes())))
 	case left < 48*time.Hour:
-		return []string{fmt.Sprintf("约 %d 小时后恢复", int(math.Round(left.Hours())))}
+		return fmt.Sprintf("约 %d 小时后", int(math.Round(left.Hours())))
 	}
-	return []string{fmt.Sprintf("约 %d 天后恢复", int(math.Round(left.Hours()/24)))}
+	return fmt.Sprintf("约 %d 天后", int(math.Round(left.Hours()/24)))
+}
+
+// deckNow lists the accounts of every machine with what is left of their quota,
+// those in use first, then those with the least left.
+func (s *Server) deckNow(context.Context) ([]deckkit.Hit, error) {
+	envs, err := s.deckEnvironments()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Unix(s.App.ReportServerTime(), 0)
+	type line struct {
+		deckkit.Hit
+		live bool
+		left int
+	}
+	var lines []line
+	var silent []deckkit.Hit
+	for _, env := range envs {
+		if !env.fresh {
+			silent = append(silent, deckkit.Hit{Title: env.Name, Detail: "没有新的状态上报", Kind: "环境", URL: s.deckPage(env.ID, "", "")})
+			continue
+		}
+		for _, tool := range env.tools {
+			for i := range tool.Accounts {
+				ac := &tool.Accounts[i]
+				l := line{live: ac.Live, left: 101}
+				parts := []string{deckToolName(tool.Tool), env.Name}
+				if ac.Live {
+					parts = append(parts, "正在用")
+				}
+				switch {
+				case ac.Class == string(quota.Expired):
+					parts = append(parts, "要重新登录")
+				case ac.RemainingPct == nil:
+					parts = append(parts, "剩多少不清楚")
+				default:
+					l.left = deckLeft(ac)
+					parts = append(parts, fmt.Sprintf("剩 %d%%", l.left))
+				}
+				if ac.ResetsAt > now.Unix() {
+					parts = append(parts, deckAfter(ac.ResetsAt, now)+"恢复")
+				}
+				l.Hit = deckkit.Hit{Title: deckAccountLabel(*ac), Detail: strings.Join(parts, " · "), Kind: "账号", URL: s.deckPage(env.ID, tool.Tool, ac.StableID), At: ac.LastQuotaAt}
+				lines = append(lines, l)
+			}
+		}
+	}
+	slices.SortStableFunc(lines, func(a, b line) int {
+		if a.live != b.live {
+			if a.live {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.left, b.left)
+	})
+	hits := silent
+	for _, l := range lines {
+		hits = append(hits, l.Hit)
+	}
+	return hits[:min(len(hits), deckkit.MaxNow)], nil
 }
 
 // deckSearch finds machines by name and accounts by the name the page shows. A

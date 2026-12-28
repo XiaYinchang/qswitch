@@ -66,6 +66,12 @@ type App struct {
 	// at most MaxDays lines. May be nil.
 	Days func(ctx context.Context, from, until time.Time) ([]Hit, error)
 
+	// Now is what the tool holds at the moment that a question may be about: which
+	// sessions run, the latest mail, every subscription and when it is due. Detail
+	// says the state in words. The most telling first, at most MaxNow lines. Deck
+	// asks for it together with Summary, whose Items need not be repeated. May be nil.
+	Now func(ctx context.Context) ([]Hit, error)
+
 	// Act does one of the Actions of an item, chosen on Deck's home page. The text
 	// of an error is shown to the owner. May be nil.
 	Act func(ctx context.Context, item, action string) (Done, error)
@@ -249,6 +255,7 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET "+p+"summary", a.forHub("h", a.summary))
 	m.HandleFunc("GET "+p+"search", a.forHub("h", a.search))
 	m.HandleFunc("GET "+p+"days", a.forHub("h", a.days))
+	m.HandleFunc("GET "+p+"now", a.forHub("h", a.now))
 	m.HandleFunc("POST "+p+"act", a.forHub("a", a.act))
 	m.HandleFunc("GET "+p+"home", a.relay("GET", "home"))
 	m.HandleFunc("GET "+p+"find", a.relay("GET", "find"))
@@ -590,6 +597,22 @@ func (a *App) days(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"lines": append([]Hit{}, lines[:min(len(lines), MaxDays)]...)})
+}
+
+// MaxNow is how many lines Deck takes of what a tool holds at the moment.
+const MaxNow = 40
+
+func (a *App) now(w http.ResponseWriter, r *http.Request) {
+	if a.Now == nil {
+		http.NotFound(w, r)
+		return
+	}
+	lines, err := a.Now(r.Context())
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"lines": append([]Hit{}, lines[:min(len(lines), MaxNow)]...)})
 }
 
 func (a *App) act(w http.ResponseWriter, r *http.Request) {
