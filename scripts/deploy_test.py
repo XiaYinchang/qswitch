@@ -146,7 +146,7 @@ class DeploymentTransactionTest(unittest.TestCase):
                 version = service["version"]
                 if version is None or failure == "health" and version == NEW:
                     raise URLError("synthetic stopped or unhealthy service")
-                tools = ["grok"] if failure == "scope" and version == NEW else TOOLS
+                tools = ["grok"] if failure == "outdated list" or failure == "scope" and version == NEW else TOOLS
                 if url == "http://127.0.0.1:7432/api/health":
                     response = {"version": version, "instance": {"id": "fixture-instance", "managed_tools": tools}}
                 elif url == "http://127.0.0.1:7432/api/overview":
@@ -195,6 +195,9 @@ class DeploymentTransactionTest(unittest.TestCase):
             if failure == "checksum":
                 self.assertIn("checksum", str(exited))
                 self.assertFalse(calls, "invalid staged bytes reached native execution or service control")
+            elif failure == "outdated list":
+                self.assertIn("host list", str(exited))
+                self.assertNotIn(("systemctl", "--user", "stop", "qswitchd.service"), calls, "an outdated list interrupted the service")
             elif mac_start:
                 self.assertIn(("launchctl", "bootout", "gui/501/com.qswitch"), calls)
                 gui_calls = [args for args in calls if args[0] == "sudo"]
@@ -238,6 +241,9 @@ class DeploymentTransactionTest(unittest.TestCase):
 
     def test_all_scope_requires_every_tool(self):
         self.exercise("scope")
+
+    def test_outdated_host_list_leaves_the_service_running(self):
+        self.exercise("outdated list")
 
     def test_health_failure_restores_previous_service(self):
         self.exercise("health")
