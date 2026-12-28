@@ -77,10 +77,9 @@ pending=db.execute('select count(*) from pending_switch').fetchone()[0];db.close
 assert not pending and not (data/'managed-claude/pending.json').exists(), 'a switch is in progress'
 info=health.get('instance',{})
 print(json.dumps({'daemon':health['version'],'cli':cli,'instance':info.get('id'),'scope':info.get('managed_tools'),'target':want,'public_data_checked':False}))
-if mode=='check':
- assert health['version']==want and cli==want,'version drift'
- expected=['codex','grok','cursor','devin','zcode','kimi','claude','antigravity'] if scope=='all' else scope.split(',')
- assert sorted(info.get('managed_tools',[]))==sorted(expected),'worker scope drift'
+if mode=='check': assert health['version']==want and cli==want,'version drift'
+expected=['codex','grok','cursor','devin','zcode','kimi','claude','antigravity'] if scope=='all' else scope.split(',')
+assert sorted(info.get('managed_tools',[]))==sorted(expected),'the daemon runs with other tools than the host list says; correct the list first'
 PY
   continue
  fi
@@ -137,8 +136,12 @@ def wait(version):
   except Exception: pass
   time.sleep(1)
  raise RuntimeError('daemon did not reach '+version)
+expected=['codex','grok','cursor','devin','zcode','kimi','claude','antigravity'] if scope=='all' else scope.split(',')
 try:
  old=health(); safe()
+ # Installing never changes which tools the service runs with, so a difference
+ # here can only mean an outdated host list. Find out before stopping anything.
+ assert sorted(old.get('instance',{}).get('managed_tools',[]))==sorted(expected),'the daemon runs with other tools than the host list says'
  for name,digest in [('qswitch',h1),('qswitchd',h2)]:
   p=stage/name
   assert hashlib.sha256(p.read_bytes()).hexdigest()==digest,'staged checksum mismatch'
@@ -161,7 +164,6 @@ try:
  assert got.get('instance',{}).get('id'),'missing instance identity'
  assert not old.get('instance',{}).get('id') or old['instance']['id']==got['instance']['id'],'instance identity changed'
  tools=got['instance']['managed_tools']
- expected=['codex','grok','cursor','devin','zcode','kimi','claude','antigravity'] if scope=='all' else scope.split(',')
  assert sorted(tools)==sorted(expected),'worker scope changed'
  assert run([str(bindir/'qswitch'),'version']).splitlines()[0]==want,'CLI did not update'
  overview=json.load(urllib.request.urlopen('http://127.0.0.1:7432/api/overview',timeout=15))
