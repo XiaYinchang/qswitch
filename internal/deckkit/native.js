@@ -13,7 +13,8 @@ form.addEventListener('submit', async event => {
     // Not every browser opens an app by itself; the link works in all of them.
     const link = Object.assign(document.createElement('a'), { className: 'dk-btn primary', href: url, textContent: '回到 App' });
     button.replaceWith(link);
-    says.textContent = '已允许。App 没有自己打开，就点上面的按钮。';
+    form.querySelector('h1').textContent = `已允许「${form.elements.device.value}」登录`;
+    says.textContent = 'App 没有自己打开，就点上面的按钮。';
     link.focus();
     location.href = url;
   } catch (error) {

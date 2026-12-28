@@ -235,6 +235,7 @@ a.dk-card:hover, button.dk-card:hover { border-color: var(--dk-line2); box-shado
 
 /* Rows: in a card with lines between, or on the page itself. */
 .dk-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 7px 16px; border: 0; background: none; color: inherit; text-align: left; }
+:where(.dk-row > svg:not([width])) { flex: none; width: 16px; height: 16px; color: var(--dk-fg3); }
 .dk-rows > * + * { border-top: 1px solid var(--dk-line); }
 a.dk-row:hover, button.dk-row:hover, .dk-row.can:hover { background: var(--dk-hover); }
 .dk-row.on, .dk-row[aria-selected="true"], .dk-row[aria-current="true"] { background: var(--dk-accent-soft); }
@@ -333,6 +334,7 @@ button.dk-row-main { padding: 0; border: 0; background: none; text-align: left; 
 .dk-login :is(img, .dk-icon) { align-self: center; width: 44px !important; height: 44px !important; border-radius: 12px !important; }
 .dk-login h1 { margin-bottom: 12px; font-size: 19px; line-height: 28px; text-align: center; }
 .dk-login .dk-btn, .dk-login .dk-input { height: 36px; }
+.dk-login .center { text-align: center; }
 .dk-login summary { padding: 6px 0; color: var(--dk-fg3); font-size: 12px; text-align: center; list-style: none; }
 .dk-login summary::-webkit-details-marker { display: none; }
 .dk-login summary:hover { color: var(--dk-fg); }

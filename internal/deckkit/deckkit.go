@@ -254,6 +254,8 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("GET "+p+"find", a.relay("GET", "find"))
 	m.HandleFunc("GET "+p+"read", a.relay("GET", "read"))
 	m.HandleFunc("POST "+p+"capture", a.relay("POST", "capture"))
+	m.HandleFunc("POST "+p+"ask", a.relay("POST", "ask"))
+	m.HandleFunc("GET "+p+"ask", a.relay("GET", "ask"))
 	m.HandleFunc("GET "+p+"shell.js", asset("text/javascript; charset=utf-8", shellJS))
 	m.HandleFunc("GET "+p+"theme.css", asset("text/css; charset=utf-8", themeCSS))
 	if a.Native != nil {
