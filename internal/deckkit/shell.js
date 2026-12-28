@@ -34,6 +34,8 @@
     search: line('M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13', 'M16 16l4.5 4.5'),
     plus: line('M12 5v14M5 12h14'),
     command: line('M9 6l6 6-6 6'),
+    ask: line('M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z', 'M10 8.4a2 2 0 1 1 2.6 2.1c-.4.2-.6.5-.6.9M12 13.3v.01'),
+    done: line('M5 12.5l4.5 4.5L19 7.5'),
     signin: line('M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4', 'M4 12h11M11 8l4 4-4 4'),
   };
 
@@ -89,9 +91,30 @@
       .map((t, n) => ({ key: `take:${a.id}:${n}`, app: a.id, title: t.label, detail: a.name, href: fill(t.url, gift) })));
   }
 
+  // asks says whether a line reads like a question to have answered, and not like
+  // something to note down. It only decides what comes first: both are always there.
+  function asks(q) {
+    if (q.length < 3 || /https?:\/\//.test(q)) return false;
+    if (/[?？]\s*$/.test(q)) return true;
+    if (/^(记得|提醒|别忘|问|跟|找|让|给|约|查一下|确认)/.test(q) || /(问一下|问问|确认一下|提醒我)/.test(q)) return false;
+    if (/(吗|呢|什么|谁|几[点个件封天次])$/.test(q) || /^(为什么|怎么|谁|是不是|有没有)/.test(q)) return true;
+    // With an hour in it, it is about something that will be.
+    return !/([\d一二两三四五六七八九十]点|\d[:：]\d\d)/.test(q) && /(哪些|哪个|哪天|哪几|哪里|哪儿|多少|什么时候|有什么|有几|还剩|还差|是什么|是谁)/.test(q);
+  }
+
+  // steps are the rows of what can be done about an answer.
+  function steps(talk) {
+    return talk.steps.map((s, n) => {
+      const r = { key: 'step:' + n, app: s.app, title: s.title, detail: s.detail, press: s.label };
+      if (s.kind === 'open') return { ...r, href: s.url };
+      if (s.state === 'done') return { ...r, icon: 'done', app: '', title: s.said, detail: '', press: s.undo ? '撤销' : '', undo: s.undo && s };
+      return { ...r, detail: s.problem || s.detail, busy: s.state === 'busy', tone: s.problem ? 'bad' : '', settle: s.state === 'busy' ? null : s };
+    });
+  }
+
   // rows is what the switcher shows for a query: a list of groups of rows. With a
   // gift it shows where that can go.
-  function rows({ query, home, found, commands, here, gift, read }) {
+  function rows({ query, home, found, commands, here, gift, read, talk, last }) {
     const q = query.trim();
     if (gift) {
       const to = !home ? [] : [
@@ -101,6 +124,7 @@
       ].filter((r) => r && (!q || matches(q, `${r.title} ${r.detail}`)));
       return to.length ? [{ title: '', rows: to }] : [];
     }
+    if (talk && !q) return talk.steps?.length ? [{ title: '接下来', rows: steps(talk) }] : [];
     const apps = home ? home.apps : [];
     const name = Object.fromEntries(apps.map((a) => [a.id, a.name]));
     name.deck ||= 'Deck';
@@ -112,6 +136,7 @@
     const tools = own ? [own, ...apps] : apps;
     if (!q) {
       return [
+        { title: '', rows: last ? [{ key: 'again', icon: 'ask', title: last.q, detail: '刚才问的', again: true }] : [] },
         { title: '等你处理', rows: items.slice(0, 5).map(item), more: items.length > 5 ? `另有 ${items.length - 5} 项` : '' },
         { title: '工具', rows: tools.map(tool) },
         { title: '这一页', rows: commands.slice(0, 4).map(command) },
@@ -120,7 +145,10 @@
     const waiting = items.filter((i) => matches(q, `${i.title} ${i.detail || ''} ${name[i.app]}`)).slice(0, 5);
     // What waits is listed as such and not once more among the results.
     const hits = (found && found.query === q ? found.hits : []).filter((h) => !waiting.some((i) => i.app === h.app && i.url === h.url));
+    const question = home?.asks ? { key: 'ask', icon: 'ask', title: talk ? '接着问' : '问一句', detail: 'Deck 看过各个工具以后回答', ask: q } : null;
+    const first = question && (talk || asks(q));
     const groups = [
+      { title: '', rows: first ? [question] : [] },
       { title: '工具', rows: tools.filter((a) => matches(q, `${a.name} ${a.what} ${a.keywords || ''}`)).map(tool) },
       { title: '这一页', rows: commands.map(command).filter((c) => matches(q, c.title)) },
       { title: '等你处理', rows: waiting.map(item) },
@@ -132,7 +160,7 @@
     }
     // A line that says when can become an action or an event right away.
     const plan = read && read.query === q && read.kind ? { key: 'make', app: 'deck', title: read.kind === 'event' ? '加进日程' : '建成事项', detail: `${read.when}「${read.title}」`, make: true, capture: q } : null;
-    if (home) groups.push({ title: '用这句话', rows: [...(plan ? [plan] : []), { key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: q }, ...takers(home, { title: q, url: q.match(/https?:\/\/\S+/)?.[0] }, '')] });
+    if (home) groups.push({ title: '用这句话', rows: [...(plan ? [plan] : []), { key: 'capture', app: 'deck', title: '收进收件箱', detail: 'Deck', capture: q }, ...takers(home, { title: q, url: q.match(/https?:\/\/\S+/)?.[0] }, ''), ...(question && !first ? [question] : [])] });
     return groups.filter((g) => g.rows.length);
   }
 
@@ -142,7 +170,7 @@
     return { query, ...got, order };
   }
 
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows, fill, later, joins }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { matches, ago, when, rows, fill, later, joins, asks, steps }; return; }
 
   // --- The page ------------------------------------------------------------------------
 
@@ -217,6 +245,16 @@ h3 { margin: 0; padding: 10px 10px 4px; font: 500 11px/16px var(--dk-font); colo
 .side.warn { color: var(--dk-warn); }
 .badge { flex: none; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--dk-accent-soft); color: var(--dk-accent-text); font-size: 11px; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; }
+.said { padding: 10px 10px 6px; display: grid; gap: 8px; }
+.said q { quotes: none; color: var(--dk-fg3); font-size: 12px; overflow-wrap: anywhere; }
+.said p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.said .bad { color: var(--dk-danger); }
+.said ul { margin: 0; padding: 0 0 0 18px; display: grid; gap: 4px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.press { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--dk-line2); border-radius: 6px; background: var(--dk-raised); font-size: 12px; font-weight: 500; line-height: 18px; }
+.row.on .press { border-color: var(--dk-accent); color: var(--dk-accent-text); }
+.press .busy { visibility: visible; width: 11px; height: 11px; }
+.doing { display: flex; align-items: center; gap: 8px; color: var(--dk-fg2); }
+.doing .busy { visibility: visible; flex: none; }
 .gift { padding: 8px 10px 6px; color: var(--dk-fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note { padding: 18px 10px; color: var(--dk-fg3); text-align: center; }
 .note.bad { color: var(--dk-danger); }
@@ -233,7 +271,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   .foot { display: none; }
 }`;
 
-  let ui, home = null, homeError = null, found = null, read = null, selected = 0, moved = false, timer = 0, asking = 0, stop = null, gift = null;
+  let ui, home = null, homeError = null, found = null, read = null, selected = 0, moved = false, timer = 0, asking = 0, stop = null, gift = null, talk = null, last = null; // last is the talk from before the panel was closed
 
   function build() {
     const host = el('deck-switcher');
@@ -244,7 +282,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     const input = el('input', { type: 'search', placeholder: '跳转、搜索，或记一件事', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go', 'aria-label': '跳转、搜索，或记一件事', role: 'combobox', 'aria-controls': 'list', 'aria-expanded': 'true', oninput: typed, onkeydown: key });
     const list = el('div', { className: 'list', id: 'list', role: 'listbox', 'aria-label': '结果' });
     const busy = el('span', { className: 'busy' });
-    const dialog = el('dialog', { 'aria-label': '切换与搜索', onclick: (e) => { if (e.target === dialog) dialog.close(); }, onclose: () => { asking++; stop?.abort(); busy.classList.remove('on'); } },
+    const dialog = el('dialog', { 'aria-label': '切换与搜索', onclick: (e) => { if (e.target === dialog) dialog.close(); }, onclose: () => { asking++; stop?.abort(); busy.classList.remove('on'); last = talk || last; talk = null; } },
       el('div', { className: 'top' }, drawing(PLAIN.search, 17), input, busy), list,
       el('div', { className: 'foot' }, el('span', {}, el('kbd', {}, '↑↓'), '选择'), el('span', {}, el('kbd', {}, '↵'), '打开'), el('span', {}, el('kbd', {}, mac ? '⌘↵' : 'Ctrl ↵'), '新标签页打开'), el('span', {}, el('kbd', {}, mac ? '⌘J' : 'Ctrl J'), '随处呼出')));
     shadow.append(dialog);
@@ -259,12 +297,16 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     open('', { title: line || text.replace(/\s+/g, ' ').trim().slice(0, 200) || url, text: line ? text.trim() : '', url, kept, own: url.startsWith(location.origin + '/') });
   }
 
+  function hint(text) {
+    ui.input.placeholder = text;
+    ui.input.setAttribute('aria-label', text);
+  }
+
   function open(text = '', handed = null) {
     ui ||= build();
     if (ui.dialog.open) { ui.dialog.close(); return; }
     gift = handed;
-    ui.input.placeholder = gift ? '送到哪里' : '跳转、搜索，或记一件事';
-    ui.input.setAttribute('aria-label', ui.input.placeholder);
+    hint(gift ? '送到哪里' : home?.asks ? '跳转、搜索、提问，或记一件事' : '跳转、搜索，或记一件事');
     ui.input.value = text;
     found = read = null; selected = 0; moved = false;
     draw();
@@ -283,8 +325,70 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     if (home && again && home.apps.some((a) => a.state === 'wait')) setTimeout(() => ui.dialog.open && load(again - 1), 2000);
   }
 
+  // question has a line answered, in the place of the list. The answer comes in
+  // parts; what it says to do next is done from here, one press for each.
+  async function question(q) {
+    if (!ui?.dialog.open) open();
+    const before = [...(talk?.before || []), ...(talk?.text ? [{ q: talk.q, a: talk.text }] : [])].slice(-4);
+    const mine = talk = { q, before, doing: [], steps: [] };
+    clearTimeout(timer); stop?.abort(); asking++;
+    ui.busy.classList.remove('on');
+    ui.input.value = '';
+    hint('接着问，或者找别的');
+    draw();
+    try {
+      const { id } = await ask('ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, before }) });
+      for (let seen = 0, missed = 0; mine === talk || mine === last;) {
+        let got;
+        try { got = await ask(`ask?id=${encodeURIComponent(id)}&seen=${seen}`); missed = 0; }
+        catch (e) { if (e.status && e.status < 500 || ++missed > 3) throw e; await new Promise((go) => setTimeout(go, 1000)); continue; }
+        seen = got.seen;
+        Object.assign(mine, { doing: got.doing, text: got.text, steps: got.steps, error: got.error, over: got.done });
+        if (mine === talk) draw();
+        if (got.done) return;
+      }
+    } catch (e) {
+      Object.assign(mine, { error: e.message, over: true });
+      if (mine === talk) draw();
+    }
+  }
+
+  // settle does a step, or takes it back.
+  async function settle(s, back = false) {
+    const undo = s.undo;
+    Object.assign(s, { state: 'busy', problem: '' });
+    draw();
+    try {
+      const body = back ? s.kind === 'make' ? { undo } : { app: s.app, item: s.item, action: undo } : s.kind === 'make' ? { text: s.line, make: true, title: document.title, url: location.href } : { app: s.app, item: s.item, action: s.action };
+      const done = await ask(s.kind === 'make' ? 'capture' : 'act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      Object.assign(s, back ? { state: '', undo: '' } : { state: 'done', said: done.text, undo: done.undo });
+      window.dispatchEvent(new CustomEvent('deck:captured'));
+    } catch (e) { Object.assign(s, back ? { state: 'done' } : { state: '' }, { problem: e.message }); if (back) say(e.message); }
+    if (ui.dialog.open) draw();
+  }
+
+  // told draws an answer: paragraphs, and lists of the lines that begin with a dash.
+  function told(text) {
+    const out = [];
+    for (const line of text.split('\n')) {
+      const point = /^\s*[-•*]\s+(.*)$/.exec(line), last = out.at(-1);
+      if (!line.trim()) continue;
+      if (!point) out.push(el('p', {}, line.trim()));
+      else if (last?.tagName === 'UL') last.append(el('li', {}, point[1]));
+      else out.push(el('ul', {}, el('li', {}, point[1])));
+    }
+    return out;
+  }
+
+  function answer() {
+    return el('div', { className: 'said', 'aria-live': 'polite' }, el('q', {}, talk.q),
+      talk.text ? told(talk.text) : null,
+      talk.error ? el('p', { className: 'bad' }, talk.error) : null,
+      talk.over ? null : el('div', { className: 'doing' }, el('span', { className: 'busy' }), talk.doing.at(-1) || '正在问'));
+  }
+
   function typed() {
-    selected = 0; moved = false;
+    selected = talk && !ui.input.value.trim() ? -1 : 0; moved = false;
     stop?.abort();
     clearTimeout(timer);
     const q = ui.input.value.trim();
@@ -319,15 +423,16 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   function draw() {
     const query = ui.input.value;
     const commands = typeof window.deckCommands === 'function' ? window.deckCommands() : [];
-    const groups = rows({ query, home, found, commands, here, gift, read });
-    const nodes = gift ? [el('div', { className: 'gift' }, gift.title)] : [];
+    const answering = talk && !query.trim();
+    const groups = rows({ query, home, found, commands, here, gift, read, talk, last });
+    const nodes = gift ? [el('div', { className: 'gift' }, gift.title)] : answering ? [answer()] : [];
     const at = moved && ui.links[selected]?.r.key;
     ui.links = [];
     if (!home && homeError) {
       if (homeError.status === 401) {
         groups.unshift({ title: '', rows: [{ key: 'signin', icon: 'signin', title: '登录 Deck', detail: '登录一次，所有工具都能直接进', href: root + 'signin?next=' + encodeURIComponent(location.pathname + location.search + location.hash) }] });
       } else nodes.push(el('div', { className: 'note bad' }, '连不上 Deck，暂时不能切换和搜索'));
-    } else if (!home) { nodes.push(el('div', { className: 'note' }, '正在读取…')); groups.length = 0; }
+    } else if (!home && !answering) { nodes.push(el('div', { className: 'note' }, '正在读取…')); groups.length = 0; }
     for (const g of groups) {
       if (g.title) nodes.push(el('h3', {}, g.title, g.more ? el('span', {}, g.more) : null));
       const box = el('div', { className: g.title === '工具' && !query.trim() ? 'tools' : '' });
@@ -346,15 +451,17 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
     ui.list.scrollTop = top;
     // What was picked stays picked, wherever it stands now.
     const still = at ? ui.links.findIndex((l) => l.r.key === at) : -1;
-    select(still < 0 ? Math.min(selected, ui.links.length - 1) : still, false);
+    // Nothing is picked below an answer until somebody does: Enter was for the question.
+    select(still >= 0 ? still : answering ? -1 : Math.min(selected, ui.links.length - 1), false);
   }
 
   function row(r) {
     const n = ui.links.length;
     const node = el(r.href ? 'a' : 'div', { className: 'row', role: 'option', id: 'r' + n, tabIndex: -1, href: r.href, onpointermove: () => { if (n !== selected) { moved = true; select(n, false); } }, onclick: (e) => choose(r, e) },
       r.app ? icon(r.app) : el('span', { className: 'glyph' }, drawing(PLAIN[r.icon], 16)),
-      el('span', { className: 'text' }, el('span', { className: 'title' }, r.title), r.detail ? el('span', { className: 'detail ' + (r.app && r.key.startsWith('app:') ? r.tone || '' : '') }, r.detail) : null),
+      el('span', { className: 'text' }, el('span', { className: 'title' }, r.title), r.detail ? el('span', { className: 'detail ' + (r.app && /^(app|step):/.test(r.key) ? r.tone || '' : '') }, r.detail) : null),
       r.side ? el('span', { className: 'side ' + (r.tone || '') }, r.side) : null,
+      r.press ? el('span', { className: 'press' }, r.busy ? el('span', { className: 'busy' }) : null, r.press) : null,
       r.badge ? el('span', { className: 'badge' }, String(r.badge)) : null,
       r.here ? el('span', { className: 'side' }, '当前') : null);
     ui.links.push({ node, r });
@@ -363,7 +470,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
 
   function select(n, scroll = true) {
     ui.links[selected]?.node.classList.remove('on');
-    selected = Math.max(0, n);
+    selected = n;
     const now = ui.links[selected]?.node;
     now?.classList.add('on');
     ui.input.setAttribute('aria-activedescendant', now ? now.id : '');
@@ -373,7 +480,7 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   function key(e) {
     if (e.isComposing) return;
     const n = ui.links.length;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moved = true; if (n) select((selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moved = true; if (n) select(selected < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n); }
     else if (e.key === 'Enter') { e.preventDefault(); const l = ui.links[selected]; if (l) choose(l.r, e, true); }
     else if (e.key === 'Escape') { e.preventDefault(); if (ui.input.value) { ui.input.value = ''; typed(); } else ui.dialog.close(); }
     e.stopPropagation();
@@ -388,6 +495,9 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
       if (apart) window.open(r.href, '_blank', 'noopener'); else location.assign(r.href);
       return;
     }
+    if (r.ask) { question(r.ask); return; }
+    if (r.again) { talk = last; hint('接着问，或者找别的'); draw(); return; }
+    if (r.key.startsWith('step:')) { if (r.undo) settle(r.undo, true); else if (r.settle) settle(r.settle); return; }
     ui.dialog.close();
     if (r.run) { r.run(); return; }
     if (r.capture) {
@@ -441,16 +551,17 @@ kbd { font: inherit; padding: 0 4px; border: 1px solid var(--dk-line2); border-r
   });
 
   // Have the list at hand before it is asked for.
+  const joined = 'deck-joined ' + root; // some tools share an address
   let touched = false;
   for (const kind of ['pointerdown', 'keydown', 'input', 'wheel']) addEventListener(kind, () => { touched = true; }, { capture: true, once: true, passive: true });
   setTimeout(async () => {
     if (!home && !homeError) await load(0);
     let last = NaN;
-    try { last = Number(localStorage.getItem('deck-joined') ?? NaN); } catch { return; }
+    try { last = Number(localStorage.getItem(joined) ?? NaN); } catch { return; }
     if (!joins({ error: homeError, touched, last, now: Date.now(), agent: navigator.userAgent }) || window !== top) return;
-    try { localStorage.setItem('deck-joined', Date.now()); } catch { return; }
+    try { localStorage.setItem(joined, Date.now()); } catch { return; }
     location.replace(root + 'signin?quiet=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash));
   }, 1200);
 
-  window.deck = { open: (text) => open(text), send, icon, when, ago, pressing };
+  window.deck = { open: (text) => open(text), ask: question, asks, send, icon, when, ago, pressing };
 })();

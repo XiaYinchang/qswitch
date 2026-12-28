@@ -102,7 +102,7 @@ func (a *App) nativePage(w http.ResponseWriter, r *http.Request) {
 <input type="hidden" name="challenge" value="`+html.EscapeString(challenge)+`">
 <input type="hidden" name="device" value="`+html.EscapeString(device)+`">
 <button class="dk-btn primary">允许</button>
-<p class="dk-small dk-fg3" role="status">不是你刚在 App 里点的登录，就关掉这个页面。</p>
+<p class="dk-small dk-fg3 center" role="status">不是你刚在 App 里点的登录，就关掉这个页面。</p>
 </form>
 </main>
 </body>
