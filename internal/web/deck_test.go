@@ -575,8 +575,13 @@ func TestDeckIsToldWhatIsLeftOfEveryAccount(t *testing.T) {
 	a, s, hub := deckPortal(t)
 	soon := deckAccount("codex", "empty", "exhausted", 100)
 	soon.ResetsAt = a.ReportServerTime() + 3*3600
-	acceptTools(t, a, remoteEnvironmentID, deckTool("codex", deckAccount("codex", "spare", "ok", 30), soon, current(deckAccount("codex", "used", "ok", 60))),
-		deckTool("claude", deckAccount("claude", "old", "expired", 0)))
+	stale := deckAccount("codex", "stale", "ok", 90)
+	stale.QuotaStale = true
+	stale.ResetsAt = soon.ResetsAt
+	acceptTools(t, a, remoteEnvironmentID,
+		deckTool("codex", stale, deckAccount("codex", "spare", "ok", 30), soon, current(deckAccount("codex", "used", "ok", 60))),
+		deckTool("claude", deckAccount("claude", "old", "expired", 0)),
+		deckTool("antigravity", deckAccount("antigravity", "sub", "subscription_required", 0), deckAccount("antigravity", "unknown", "unknown", 0)))
 	var got struct{ Lines []deckkit.Hit }
 	askDeck(t, s, hub, "/deck/now", &got)
 	found := []string{}
@@ -585,7 +590,15 @@ func TestDeckIsToldWhatIsLeftOfEveryAccount(t *testing.T) {
 			found = append(found, l.Title+" "+l.Detail)
 		}
 	}
-	want := []string{"used@example.test Codex · Node · 正在用 · 剩 40%", "empty@example.test Codex · Node · 剩 0% · 约 3 小时后恢复", "spare@example.test Codex · Node · 剩 70%", "old@example.test Claude · Node · 要重新登录"}
+	want := []string{
+		"used@example.test Codex · Node · 正在用 · 剩 40%",
+		"empty@example.test Codex · Node · 剩 0% · 约 3 小时后恢复",
+		"spare@example.test Codex · Node · 剩 70%",
+		"stale@example.test Codex · Node · 额度记录已过期，当前余量未知",
+		"old@example.test Claude · Node · 要重新登录",
+		"sub@example.test Antigravity · Node · 需要订阅",
+		"unknown@example.test Antigravity · Node · 剩多少不清楚",
+	}
 	if strings.Join(found, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q", found)
 	}
