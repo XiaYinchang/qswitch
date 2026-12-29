@@ -3,6 +3,7 @@ package cursoradp
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -168,6 +169,39 @@ func TestCLIAccessTokenNeverUsesDesktopToken(t *testing.T) {
 	token, err := CLIAccessToken(blob)
 	if err != nil || token != "target-token" {
 		t.Fatalf("quota selected a credential outside the CLI plane: %v", err)
+	}
+}
+
+// {"exp":1}: a token of the CLI that ran out long ago.
+const lapsedToken = "e30.eyJleHAiOjF9.sig"
+
+func TestSealedDesktopLoginIsNoToken(t *testing.T) {
+	const sealedValue = "cursor-safe-storage:v1:c2VhbGVk"
+	now := time.Unix(1_800_000_000, 0)
+	for _, tc := range []struct {
+		name, desktop, cli, want string
+		sealed                   bool
+	}{
+		{name: "plain desktop token", desktop: "desktop-token", cli: lapsedToken, want: "desktop-token"},
+		{name: "sealed, the CLI token ran out", desktop: sealedValue, cli: lapsedToken, sealed: true},
+		{name: "sealed, no CLI token", desktop: sealedValue, sealed: true},
+		{name: "sealed value copied to the CLI side", desktop: sealedValue, cli: sealedValue, sealed: true},
+		{name: "sealed, the CLI token still lasts", desktop: sealedValue, cli: "target-token", want: "target-token"},
+		{name: "no desktop login, the CLI token ran out", cli: lapsedToken, want: lapsedToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			blob := transactionBlob(t)
+			var p payload
+			if err := json.Unmarshal(blob.Payload, &p); err != nil {
+				t.Fatal(err)
+			}
+			p.Desktop["cursorAuth/accessToken"], p.CLIAuth["accessToken"] = tc.desktop, tc.cli
+			blob.Payload, _ = json.Marshal(p)
+			token, err := AccessToken(blob, now)
+			if token != tc.want || errors.Is(err, ErrSealed) != tc.sealed || (err == nil) != (tc.want != "") {
+				t.Fatalf("token %q, error %v", token, err)
+			}
+		})
 	}
 }
 

@@ -212,6 +212,49 @@ func TestCursorLegacyDesktopOnlyRemainsIncomplete(t *testing.T) {
 	}
 }
 
+// The desktop app keeps its login as ciphertext. Sent as a token it was
+// refused, and the account stood as expired for as long as the app was new.
+func TestCursorSealedLoginIsNotCalledExpired(t *testing.T) {
+	a := cursorCLIApp(t, "linux")
+	a.Adapters[adapter.Cursor] = cursoradp.Adapter{List: a.ListProcs, Platform: "darwin"}
+	ac, err := a.State.GetAccount("cursor", "account-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := a.Vault.Get("cursor", ac.StableID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	payload["desktop"] = map[string]string{"cursorAuth/accessToken": "cursor-safe-storage:v1:c2VhbGVk"}
+	// {"exp":1}: the token of the CLI ran out long ago.
+	payload["cli_auth_json"] = map[string]string{"accessToken": "e30.eyJleHAiOjF9.sig"}
+	raw, _ = json.Marshal(payload)
+	if err := a.Vault.Put("cursor", ac.StableID, raw); err != nil {
+		t.Fatal(err)
+	}
+	now := a.now().Unix()
+	if err := a.State.UpdateQuota("cursor", ac.StableID, "expired", 0, 0, now-60, now-60, 0); err != nil {
+		t.Fatal(err)
+	}
+	a.HTTP.Client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		t.Fatal("asked the provider with a login nobody here can read")
+		return nil, nil
+	})}
+	res := a.ProbeAccount(context.Background(), adapter.Cursor, ac.StableID)
+	after, _ := a.State.GetAccount("cursor", ac.StableID)
+	last, _ := a.State.LatestQuota("cursor", ac.StableID)
+	if res.Class != "unknown" || after.LastQuotaClass != "unknown" || last.Source != "credential_sealed" {
+		t.Fatalf("result %q, account %q, logged source %q", res.Class, after.LastQuotaClass, last.Source)
+	}
+	if left := after.HTTPBackoffUntil - a.now().Unix(); left < 3600 {
+		t.Fatalf("asks again in %d seconds, though only a new login changes the answer", left)
+	}
+}
+
 func TestCursorNonDesktopProbeUsesOnlyValidatedCLIToken(t *testing.T) {
 	a := cursorCLIApp(t, "linux")
 	ac, err := a.State.GetAccount("cursor", "account-a")

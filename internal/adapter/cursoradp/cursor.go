@@ -14,6 +14,7 @@ import (
 
 	"qswitch/internal/adapter"
 	"qswitch/internal/busy"
+	"qswitch/internal/identityjwt"
 	"qswitch/internal/secutil"
 	"qswitch/internal/snapshot"
 
@@ -634,16 +635,29 @@ func (a Adapter) KillCLI(home string) error {
 	return first
 }
 
-func AccessToken(blob adapter.Blob) (string, error) {
+// ErrSealed says the login of a snapshot is one only the desktop app can read.
+var ErrSealed = errors.New("cursor: the desktop app keeps this login sealed")
+
+// The desktop app of late leaves its tokens to the keychain: what the state
+// database holds is ciphertext, and no token to send anywhere.
+func sealed(token string) bool { return strings.HasPrefix(token, "cursor-safe-storage:") }
+
+func AccessToken(blob adapter.Blob, now time.Time) (string, error) {
 	var p payload
 	if err := json.Unmarshal(blob.Payload, &p); err != nil {
 		return "", err
 	}
-	if t := str(p.Desktop["cursorAuth/accessToken"]); t != "" {
-		return t, nil
+	desk, cli := str(p.Desktop["cursorAuth/accessToken"]), str(p.CLIAuth["accessToken"])
+	if desk != "" && !sealed(desk) {
+		return desk, nil
 	}
-	if t := str(p.CLIAuth["accessToken"]); t != "" {
-		return t, nil
+	// Beside a sealed login the CLI token stands in only while it lasts: the
+	// refusal of one that ran out says nothing of the login in the app.
+	if cli != "" && !sealed(cli) && !(sealed(desk) && identityjwt.Expired(cli, now)) {
+		return cli, nil
+	}
+	if sealed(desk) || sealed(cli) {
+		return "", ErrSealed
 	}
 	return "", errors.New("no cursor token")
 }

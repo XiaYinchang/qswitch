@@ -51,6 +51,10 @@ func (b Bucket) MarshalJSON() ([]byte, error) {
 	}{plain: plain(b)})
 }
 
+// SealedSource marks an account nothing was asked about: its login lies where
+// only the client itself can read it.
+const SealedSource = "credential_sealed"
+
 type Result struct {
 	Class         Class
 	UsedPct       float64
