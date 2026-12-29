@@ -384,14 +384,18 @@ func (s *Server) deckNow(context.Context) ([]deckkit.Hit, error) {
 				switch {
 				case ac.Class == string(quota.Expired):
 					parts = append(parts, "要重新登录")
+				case ac.Class == string(quota.SubscriptionRequired):
+					parts = append(parts, "需要订阅")
 				case ac.RemainingPct == nil:
 					parts = append(parts, "剩多少不清楚")
+				case ac.QuotaStale:
+					parts = append(parts, "额度记录已过期，当前余量未知")
 				default:
 					l.left = deckLeft(ac)
 					parts = append(parts, fmt.Sprintf("剩 %d%%", l.left))
-				}
-				if ac.ResetsAt > now.Unix() {
-					parts = append(parts, deckAfter(ac.ResetsAt, now)+"恢复")
+					if ac.ResetsAt > now.Unix() {
+						parts = append(parts, deckAfter(ac.ResetsAt, now)+"恢复")
+					}
 				}
 				l.Hit = deckkit.Hit{Title: deckAccountLabel(*ac), Detail: strings.Join(parts, " · "), Kind: "账号", URL: s.deckPage(env.ID, tool.Tool, ac.StableID), At: ac.LastQuotaAt}
 				lines = append(lines, l)
