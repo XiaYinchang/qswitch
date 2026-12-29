@@ -228,7 +228,7 @@ func deckBest(tool app.ToolView) *app.AccountView {
 	unsure := false
 	for i := range tool.Accounts {
 		ac := &tool.Accounts[i]
-		if ac.Desktop || !ac.Live && (!tool.Switchable || ac.Incomplete) {
+		if !deckUsable(tool, ac) {
 			continue
 		}
 		switch class := quota.Class(ac.Class); {
@@ -243,6 +243,33 @@ func deckBest(tool app.ToolView) *app.AccountView {
 		return nil
 	}
 	return best
+}
+
+// deckUsable tells whether a tool can run on this account: it is the current
+// one, or one qswitch can switch to.
+func deckUsable(tool app.ToolView, ac *app.AccountView) bool {
+	return !ac.Desktop && (ac.Live || tool.Switchable && !ac.Incomplete)
+}
+
+// deckSince is when an account ran out or lost its login. An instance that
+// does not report it yet leaves the time of its last reading.
+func deckSince(ac *app.AccountView) int64 {
+	if ac.ClassSince > 0 {
+		return ac.ClassSince
+	}
+	return ac.LastQuotaAt
+}
+
+// deckOutSince is when the last account of a tool ran out: until then the tool
+// went on working.
+func deckOutSince(tool app.ToolView) int64 {
+	var at int64
+	for i := range tool.Accounts {
+		if ac := &tool.Accounts[i]; deckUsable(tool, ac) && ac.Class == string(quota.Exhausted) {
+			at = max(at, deckSince(ac))
+		}
+	}
+	return at
 }
 
 // deckLeft matches the page, which rounds the used part down.
@@ -277,7 +304,7 @@ func (s *Server) deckSummary(context.Context) (deckkit.Summary, error) {
 				}
 				out.Items = append(out.Items, deckkit.Item{
 					ID: "login:" + env.ID + ":" + tool.Tool + ":" + ac.StableID, Title: "重新登录 " + name + " 账号",
-					Detail: deckAccountLabel(ac) + " · " + env.Name, URL: s.deckPage(env.ID, tool.Tool, ac.StableID), At: ac.LastQuotaAt,
+					Detail: deckAccountLabel(ac) + " · " + env.Name, URL: s.deckPage(env.ID, tool.Tool, ac.StableID), At: deckSince(&ac),
 					Urgent: ac.Live && inUse,
 				})
 			}
@@ -292,7 +319,7 @@ func (s *Server) deckSummary(context.Context) (deckkit.Summary, error) {
 				out.Items = append(out.Items, deckkit.Item{
 					ID: "exhausted:" + env.ID + ":" + tool.Tool, Title: name + " 额度用尽，没有可切换的账号",
 					Detail: strings.Join(append([]string{env.Name}, deckRecovery(tool, now)...), " · "),
-					URL:    s.deckPage(env.ID, tool.Tool, ""), At: best.LastQuotaAt,
+					URL:    s.deckPage(env.ID, tool.Tool, ""), At: deckOutSince(tool),
 					Urgent: inUse,
 				})
 			}

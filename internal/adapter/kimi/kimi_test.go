@@ -109,6 +109,12 @@ func TestKimiProcessMatching(t *testing.T) {
 		{"node /work/my-kimi-app/main.mjs", false},
 		{"python3 other.py kimi", false},
 		{"/usr/bin/rg kimi", false},
+		// The desktop app, as ps prints it: unquoted, so a helper's path ends at its first space.
+		{"/Applications/Kimi.app/Contents/MacOS/Kimi", false},
+		{"/Applications/Kimi.app/Contents/Frameworks/Kimi Helper.app/Contents/MacOS/Kimi Helper --type=gpu-process", false},
+		{"/Applications/Kimi.app/Contents/Frameworks/Kimi Helper (Renderer).app/Contents/MacOS/Kimi Helper (Renderer) --type=renderer", false},
+		{"/Users/test/Applications/Kimi.app/Contents/Frameworks/Kimi Helper.app/Contents/MacOS/Kimi Helper /Applications/Kimi.app/Contents/Resources/app/main.js", false},
+		{"/Users/test/.kimi-code/bin/kimi -p /Applications/Kimi.app/Contents/Info.plist", true},
 	} {
 		a := Adapter{List: func() ([]adapter.Proc, error) { return []adapter.Proc{{PID: 12, Command: tc.cmd}}, nil }}
 		h, err := a.ManualBlockers("")

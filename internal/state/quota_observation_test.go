@@ -132,3 +132,62 @@ func TestPruneQuotaLogKeepsWhatReadersNeed(t *testing.T) {
 		t.Fatalf("deleted account kept %d old rows", n)
 	}
 }
+
+func TestQuotaClassSinceStartsAtTheFirstSuchObservation(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if at, err := db.QuotaClassSince("codex", "a", "exhausted"); err != nil || at != 0 {
+		t.Fatalf("empty log: %d %v", at, err)
+	}
+	start := time.Unix(1791000000, 0)
+	log := func(id, class string, after time.Duration) {
+		t.Helper()
+		if err := db.LogQuota("codex", id, class, "http", 0, start.Add(after)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Only failed requests so far: nothing is known to have run out.
+	log("a", "unknown", 0)
+	if at, err := db.QuotaClassSince("codex", "a", "exhausted"); err != nil || at != 0 {
+		t.Fatalf("no such observation: %d %v", at, err)
+	}
+	log("a", "exhausted", time.Minute)
+	log("a", "ok", 2*time.Minute)
+	log("a", "ok", 3*time.Minute)
+	// It ran out in the very second of the last good reading.
+	log("a", "exhausted", 3*time.Minute)
+	log("a", "unknown", 4*time.Minute)
+	log("a", "exhausted", 5*time.Minute)
+	log("a", "exhausted", 6*time.Minute)
+	log("b", "ok", 7*time.Minute)
+	if at, err := db.QuotaClassSince("codex", "a", "exhausted"); err != nil || at != start.Add(3*time.Minute).Unix() {
+		t.Fatalf("since=%d error=%v, want the first reading after the last good one", at, err)
+	}
+	// A login that lapsed counts from the first refusal, not from the readings before it.
+	log("a", "expired", 8*time.Minute)
+	log("a", "expired", 9*time.Minute)
+	if at, err := db.QuotaClassSince("codex", "a", "expired"); err != nil || at != start.Add(8*time.Minute).Unix() {
+		t.Fatalf("expired since=%d error=%v", at, err)
+	}
+	if at, err := db.QuotaClassSince("codex", "a", "exhausted"); err != nil || at != 0 {
+		t.Fatalf("an account that is no longer out still has a time: %d %v", at, err)
+	}
+	if at, err := db.QuotaClassSince("codex", "b", "exhausted"); err != nil || at != 0 {
+		t.Fatalf("another account: %d %v", at, err)
+	}
+	var id, parent, unused int
+	var detail string
+	err = db.sql.QueryRow(`EXPLAIN QUERY PLAN SELECT ts, rowid FROM quota_log WHERE tool=? AND stable_id=? AND class NOT IN (?,'unknown') ORDER BY ts DESC,rowid DESC LIMIT 1`, "codex", "a", "exhausted").Scan(&id, &parent, &unused, &detail)
+	if err != nil || !strings.Contains(detail, "quota_log_account_ts") {
+		t.Fatalf("the look back must use the account index: %s, error=%v", detail, err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.QuotaClassSince("codex", "a", "expired"); err == nil {
+		t.Fatal("database errors must not look like an absent observation")
+	}
+}

@@ -84,6 +84,7 @@ type AccountView struct {
 	LastProbeSource string         `json:"last_probe_source,omitempty"`
 	LastProbeAt     int64          `json:"last_probe_at,omitempty"`
 	LastQuotaAt     int64          `json:"last_quota_at,omitempty"`
+	ClassSince      int64          `json:"class_since,omitempty"` // when it ran out or lost its login; LastQuotaAt moves on with every reading
 	QuotaStale      bool           `json:"quota_stale"`
 	LastCapturedAt  int64          `json:"last_captured_at"`
 	Buckets         []quota.Bucket `json:"buckets,omitempty"`
@@ -202,6 +203,10 @@ func (a *App) Overview() Overview {
 			// ask again before then, and a failed request does not withdraw it.
 			if known, _ := a.knownExhausted(t, ac); known {
 				view.QuotaStale = false
+			}
+			// The two states that wait for the owner, who is told since when.
+			if view.Class == string(quota.Exhausted) || view.Class == string(quota.Expired) {
+				view.ClassSince, _ = a.State.QuotaClassSince(ac.Tool, ac.StableID, view.Class)
 			}
 			tv.Accounts = append(tv.Accounts, view)
 		}
