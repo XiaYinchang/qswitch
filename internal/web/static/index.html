@@ -588,6 +588,8 @@
         return ac.class || "unknown";
       }
       function quotaSourceNote(tool, source) {
+        if (tool === "cursor" && source === "credential_sealed")
+          return "新版 Cursor 把登录信息加密存在这台机器上，这里读不到，所以查不了额度；登录本身不受影响，不用重新登录。";
         if (tool === "antigravity" && source === "antigravity_native")
           return "额度来自本机 Antigravity 客户端，查询时已核对邮箱。";
         if (tool === "antigravity" && source === "antigravity_models")

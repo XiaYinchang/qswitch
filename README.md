@@ -18,6 +18,7 @@
 - Codex/Grok 只恢复已核实身份的 CLI 凭据，不再收录或恢复无法绑定账号的桌面浏览器快照，旧快照中的此类附录也不使用。各可切换工具在凭据写入或状态提交失败时撤销已完成的文件修改；Cursor 仅撤销受管认证字段并保留数据库其他变化。回滚失败会明确报错；这不等同于进程或主机突然中断后的完整切号恢复。
 - 查配额按工具适配，不把裸 429 当作用尽。Codex 看会话 JSONL 的 `rate_limits` / `usage_limit_reached`；Grok 看本地 `billing: fetched credits config` 和 HTTP 402 `usage balance exhausted`；Cursor 看 `GetCurrentPeriodUsage` 的 Auto（自家模型）与高级模型；Grok Bot 周额度走 `GetSandUsageStatus`，显示在关联 Cursor 的只读用量页中，使用自己的成功/失败状态和观测时间。忽略 `resource_exhausted`（那是容量）。当前账号按消耗速度在默认 5–15 分钟内查询，独立于本地日志更新；闲置账号约每 30 分钟更新，每个工具每轮最多查一个，优先最久未查询的账号，`probe_idle_accounts=false` 可关闭。ChatGPT 用尽号不按显示的重置时间死等（窗口可能提前恢复），大约每 30 分钟点探一次；其他工具耗尽后仍等到显示的重置时间再查。普通查询连续失败按 2、4、8、15 分钟退避，成功后清零；429/503 的有效 `Retry-After` 会作为最短等待时间。`http_backoff` 保留为认证失效的较长退避。
 - Cursor 在 macOS 上同步更新 IDE 和 CLI 的登录字段，须先退出桌面端；Linux / Windows 仅管理 CLI，核验保存的 CLI 身份与凭据，不读取或创建桌面数据库。
+- 新版 Cursor 桌面端把登录信息加密存放（状态库里是 `cursor-safe-storage:` 开头的密文），qswitch 读不到。这样的账号显示「额度未知」并注明原因，不判为登录失效，也不要求重新登录；CLI 的令牌还没过期时用它查额度。
 - 官方客户端登录第二个号时，`qswitchd` 会自己收进仓库，不必再跑 `qswitch capture`。
 - Web 导航只显示当前机器已有账号的工具，新增类型通过统一“添加账号”入口登录或收录后出现；隐藏空类型不改变后台管理范围。
 - ChatGPT 闲置号会保活。加号请用 `qswitch login codex`：优先拉起本机官方 `codex login --device-auth`（隔离 `CODEX_HOME`，强制 file 存储，不改当前 `auth.json` / 不 logout）。流量、轮询间隔和换票格式与官方 CLI 相同。例外是当前号的登录已经失效：重新登录同一个号、且 Codex 没在运行时，新登录会写给客户端，否则客户端一直用失效的那份。在 ChatGPT.app 里切换账号等于官方 logout，会作废上一份 refresh。

@@ -1955,14 +1955,19 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 	case adapter.Cursor:
 		var tok string
 		if a.cursorDesktopSync() {
-			tok, err = cursoradp.AccessToken(blob)
+			tok, err = cursoradp.AccessToken(blob, now)
 		} else {
 			tok, err = cursoradp.CLIAccessToken(blob)
 		}
-		if err != nil {
+		switch {
+		case errors.Is(err, cursoradp.ErrSealed):
+			// Nothing to ask with, and nothing changes until the next login.
+			res = quota.Result{Class: quota.Unknown, Source: quota.SealedSource, RetryAfter: cfg.Backoff()}
+		case err != nil:
 			return quota.Result{Class: quota.Unknown}
+		default:
+			res, _ = a.HTTP.Cursor(ctx, tok)
 		}
-		res, _ = a.HTTP.Cursor(ctx, tok)
 	case adapter.Kimi:
 		forced := acc.LastQuotaClass == string(quota.Expired)
 		nb, tok, kerr := a.keepAliveKimiLocked(ctx, blob, forced, !gateInterval)
@@ -2050,8 +2055,10 @@ func (a *App) probeAccountLocked(ctx context.Context, tool adapter.Tool, id stri
 			class, pct, resets = string(quota.Unknown), 0, 0
 			_ = a.State.SetQuotaDetail(string(tool), id, quota.EncodeBuckets(res.Buckets))
 		}
-		// Missing quota fields do not invalidate a successful authentication.
-		if class == string(quota.Expired) && res.Authenticated {
+		// Missing quota fields do not invalidate a successful authentication,
+		// and a sealed login was never put to the test: an earlier "expired"
+		// came of sending its ciphertext.
+		if class == string(quota.Expired) && (res.Authenticated || res.Source == quota.SealedSource) {
 			class = string(quota.Unknown)
 		}
 		if class == "" {
