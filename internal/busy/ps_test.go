@@ -28,6 +28,9 @@ func TestNativeProcessNamesAcrossPlatforms(t *testing.T) {
 			t.Fatal("argument text mistaken for executable")
 		}
 	}
+	if got := CodexCLI([]adapter.Proc{{PID: 42, Command: "/Users/test/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService"}}); len(got) != 0 {
+		t.Fatal("the computer use helper mistaken for a Codex session")
+	}
 	if got := CursorApp([]adapter.Proc{{PID: 42, Command: `"C:\Cursor\Cursor.exe" --type=renderer`}}); len(got) != 0 {
 		t.Fatal("renderer mistaken for app")
 	}
