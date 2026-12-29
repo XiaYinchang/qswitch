@@ -66,3 +66,54 @@ func TestDerivedBotPreservesUnconfirmedParentState(t *testing.T) {
 		})
 	}
 }
+
+func TestOverviewSaysSinceWhenAnAccountWaitsForItsOwner(t *testing.T) {
+	a, _ := setup(t)
+	now := time.Unix(1790000000, 0)
+	a.Clock = clock.Fixed{T: now}
+	out := now.Add(-50 * time.Hour)
+	for _, ac := range []state.Account{
+		{Tool: "devin", StableID: "out", LastQuotaClass: "exhausted", LastUsedPct: 100, LastResetsAt: now.Add(time.Hour).Unix()},
+		{Tool: "devin", StableID: "gone", LastQuotaClass: "expired"},
+		{Tool: "devin", StableID: "fine", LastQuotaClass: "ok", LastUsedPct: 20},
+	} {
+		if err := a.State.UpsertAccount(ac); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []struct {
+		id, class string
+		at        time.Time
+	}{
+		{"out", "ok", out.Add(-time.Hour)},
+		{"out", "exhausted", out},
+		{"out", "unknown", now.Add(-2 * time.Hour)},
+		{"out", "exhausted", now.Add(-time.Minute)},
+		{"gone", "ok", out},
+		{"gone", "expired", out.Add(time.Hour)},
+		{"gone", "expired", now.Add(-time.Minute)},
+		{"fine", "exhausted", out},
+		{"fine", "ok", now.Add(-time.Minute)},
+	} {
+		if err := a.State.LogQuota("devin", p.id, p.class, "http", 0, p.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]AccountView{}
+	for _, tool := range a.Overview().Tools {
+		if tool.Tool == "devin" {
+			for _, ac := range tool.Accounts {
+				got[ac.StableID] = ac
+			}
+		}
+	}
+	if v := got["out"]; v.Class != "exhausted" || v.ClassSince != out.Unix() || v.LastQuotaAt != now.Add(-time.Minute).Unix() {
+		t.Fatalf("an account that ran out two days ago: %+v", v)
+	}
+	if v := got["gone"]; v.Class != "expired" || v.ClassSince != out.Add(time.Hour).Unix() {
+		t.Fatalf("a login that lapsed two days ago: %+v", v)
+	}
+	if v, ok := got["fine"]; !ok || v.ClassSince != 0 {
+		t.Fatalf("an account with quota left waits for nobody: %+v", v)
+	}
+}

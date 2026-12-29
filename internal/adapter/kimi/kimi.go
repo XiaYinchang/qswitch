@@ -256,6 +256,12 @@ func isKimiCLI(command string) bool {
 	if len(f) == 0 {
 		return false
 	}
+	// The desktop app and its helpers are named Kimi as well. It signs in on
+	// its own and never renews the CLI's credentials: taking it for the CLI
+	// leaves the renewal to nobody, and the login lapses within minutes.
+	if strings.Contains(strings.ToLower(f[0]), "kimi.app/") {
+		return false
+	}
 	name := busy.ExecutableName(f[0])
 	if name == "kimi" {
 		return true

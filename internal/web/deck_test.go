@@ -463,6 +463,42 @@ func TestDeckSummaryListsWhatOnlyTheOwnerCanSettle(t *testing.T) {
 	}
 }
 
+// The reading is repeated every few minutes; what waits for the owner has
+// waited since it began.
+func TestDeckSummarySaysSinceWhenAnItemWaits(t *testing.T) {
+	a, s, hub := deckPortal(t)
+	now := a.ReportServerTime()
+	out := func(id string, since int64) app.AccountView {
+		ac := deckAccount("codex", id, "exhausted", 100)
+		ac.LastQuotaAt, ac.ClassSince = now-60, since
+		return ac
+	}
+	gone := deckAccount("codex", "gone", "expired", 0)
+	gone.LastQuotaAt, gone.ClassSince = now-9*3600, now-8*3600
+	parked := out("parked", now-2*3600)
+	parked.Incomplete = true // not one to switch to: when it ran out changes nothing
+	old := deckAccount("grok", "old", "expired", 0)
+	old.LastQuotaAt = now - 5*3600 // from an instance that does not say since when
+	acceptTools(t, a, remoteEnvironmentID,
+		deckTool("codex", current(out("first", now-50*3600)), out("last", now-30*3600), parked, gone),
+		deckTool("grok", current(deckAccount("grok", "a", "ok", 10)), old))
+	var got deckkit.Summary
+	askDeck(t, s, hub, "/deck/summary", &got)
+	want := map[string]int64{
+		"Codex 额度用尽，没有可切换的账号": now - 30*3600,
+		"重新登录 Codex 账号":       now - 8*3600,
+		"重新登录 Grok 账号":        now - 5*3600,
+	}
+	if len(got.Items) != len(want) {
+		t.Fatalf("got %+v", got.Items)
+	}
+	for _, it := range got.Items {
+		if at, ok := want[it.Title]; !ok || it.At != at {
+			t.Fatalf("%s: since %d, want %d", it.Title, it.At-now, at-now)
+		}
+	}
+}
+
 func TestDeckSummaryLeavesOutAMachineThatStoppedReporting(t *testing.T) {
 	a, s, hub := deckPortal(t)
 	var got deckkit.Summary
