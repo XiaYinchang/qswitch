@@ -48,7 +48,9 @@ func CodexCLI(list []adapter.Proc) []adapter.Proc {
 	var out []adapter.Proc
 	for _, p := range list {
 		c := p.Command
-		if strings.Contains(c, "ChatGPT.app/") {
+		// The helper of Codex computer use is no session: ps prints its path
+		// unquoted, and what stands before the first space reads ".../Codex".
+		if strings.Contains(c, "ChatGPT.app/") || strings.Contains(c, "Codex Computer Use.app/") {
 			continue
 		}
 		name := ExecutableName(firstArg(c))
